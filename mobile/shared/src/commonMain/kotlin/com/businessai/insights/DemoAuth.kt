@@ -1,22 +1,23 @@
 package com.businessai.insights
 
-/** Demo login placeholder — mirror of web/backend demo credentials. */
-data class DemoSession(
-    val token: String,
-    val email: String,
-    val role: String,
-)
-
+/**
+ * Offline credential gate used when the API is unreachable.
+ * Live login goes through [InsightsApiClient] on Android.
+ */
 object DemoAuth {
-    const val DEMO_EMAIL = "demo@insights.example.com"
-    const val DEMO_PASSWORD = "demo"
+    const val DEMO_EMAIL = DemoCredentials.EMAIL
+    const val DEMO_PASSWORD = DemoCredentials.PASSWORD
 
-    fun login(email: String, password: String): DemoSession? {
+    fun offlineSession(email: String, password: String): AuthSession? {
         if (email != DEMO_EMAIL || password != DEMO_PASSWORD) return null
-        return DemoSession(
-            token = "demo-token-insights-mobile-scaffold",
+        return AuthSession(
+            accessToken = "offline-demo-token",
             email = email,
             role = "admin",
+            displayName = "Offline demo",
         )
     }
 }
+
+/** @deprecated Prefer [AuthSession] + API login. */
+typealias DemoSession = AuthSession

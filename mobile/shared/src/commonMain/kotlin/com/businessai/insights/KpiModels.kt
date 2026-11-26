@@ -1,61 +1,33 @@
 package com.businessai.insights
 
 /**
- * Shared KPI card models for Android (and future iOS) UI.
- * Values are stubs — real calculations live on the backend.
+ * Shared KPI models for Android (and future iOS) UI.
+ * Values come from the FastAPI `/api/v1/metrics` and `/dashboards` endpoints.
  */
-data class KpiCardStub(
-    val id: String,
+data class KpiCard(
+    val code: String,
     val title: String,
     val displayValue: String,
     val subtitle: String,
     val formulaHint: String,
-    val comingSoon: Boolean = true,
+    val unit: String = "currency",
 )
 
-object DemoKpiCatalog {
-    val cards: List<KpiCardStub> = listOf(
-        KpiCardStub(
-            id = "revenue",
-            title = "Revenue",
-            displayValue = "—",
-            subtitle = "Coming Soon",
-            formulaHint = "Sum of sales amount in date range",
-        ),
-        KpiCardStub(
-            id = "expenses",
-            title = "Expenses",
-            displayValue = "—",
-            subtitle = "Coming Soon",
-            formulaHint = "Sum of expense amount in date range",
-        ),
-        KpiCardStub(
-            id = "gross_margin",
-            title = "Gross margin",
-            displayValue = "—",
-            subtitle = "Requires cost data",
-            formulaHint = "(Revenue - COGS) / Revenue when cost data exists",
-        ),
-        KpiCardStub(
-            id = "receivables",
-            title = "Receivables",
-            displayValue = "—",
-            subtitle = "Coming Soon",
-            formulaHint = "Outstanding receivable balance",
-        ),
-        KpiCardStub(
-            id = "inventory_value",
-            title = "Inventory value",
-            displayValue = "—",
-            subtitle = "Coming Soon",
-            formulaHint = "Qty × cost across locations",
-        ),
-        KpiCardStub(
-            id = "service_completion",
-            title = "Service completion",
-            displayValue = "—",
-            subtitle = "Coming Soon",
-            formulaHint = "Completed jobs / scheduled jobs",
-        ),
-    )
+data class DashboardCache(
+    val periodStart: String,
+    val periodEnd: String,
+    val fetchedAtEpochMs: Long,
+    val cards: List<KpiCard>,
+)
+
+data class AuthSession(
+    val accessToken: String,
+    val email: String,
+    val role: String,
+    val displayName: String = "",
+)
+
+object DemoCredentials {
+    const val EMAIL = "demo@insights.example.com"
+    const val PASSWORD = "demo"
 }

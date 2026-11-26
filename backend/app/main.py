@@ -1,4 +1,4 @@
-"""FastAPI entrypoint — Business Insights Milestone 3."""
+"""FastAPI entrypoint — Business Insights Milestone 4."""
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,10 +12,10 @@ settings = get_settings()
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.3.0-m3",
+    version="0.4.0-m4",
     description=(
-        "Business Insights API — Milestone 3 (ask-metrics, weekly summary, "
-        "Metric Story via DemoAIProvider + optional Ollama). No paid APIs."
+        "Business Insights API — Milestone 4 (charts, layout customization, "
+        "in-app alerts, demo reset). No paid APIs or BI SaaS."
     ),
 )
 
@@ -32,7 +32,7 @@ app.add_exception_handler(HTTPException, http_exception_handler)
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])
 def health() -> HealthResponse:
-    return HealthResponse(version="0.3.0-m3")
+    return HealthResponse(version="0.4.0-m4")
 
 
 app.include_router(api_router, prefix=settings.api_v1_prefix)

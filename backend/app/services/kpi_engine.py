@@ -234,3 +234,95 @@ def drill_rows(
         for r in page_rows
     ]
     return items, total, meta["dataset"]
+
+
+def metric_trend(
+    db: Session,
+    organization_id: uuid.UUID,
+    code: str,
+    start: date,
+    end: date,
+) -> list[dict[str, Any]]:
+    """Monthly series for a metric (deterministic, for charts)."""
+    if code not in METRIC_SOURCES:
+        return []
+    meta = METRIC_SOURCES[code]
+    rows = _load_rows(db, organization_id, meta["dataset"], start, end)
+    if not rows:
+        return []
+    by_period: dict[date, list[DatasetRow]] = {}
+    for r in rows:
+        by_period.setdefault(r.period_date, []).append(r)
+    series: list[dict[str, Any]] = []
+    for period in sorted(by_period.keys()):
+        value, row_count = compute_metric_value(by_period[period], code)
+        series.append(
+            {
+                "period": period.isoformat(),
+                "value": float(value),
+                "row_count": row_count,
+            }
+        )
+    return series
+
+
+def dimension_breakdown(
+    db: Session,
+    organization_id: uuid.UUID,
+    code: str,
+    start: date,
+    end: date,
+    *,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """Aggregate metric by dimension_key for category / top-N charts."""
+    if code not in METRIC_SOURCES:
+        return []
+    meta = METRIC_SOURCES[code]
+    rows = _load_rows(db, organization_id, meta["dataset"], start, end)
+    if meta["mode"] == "last_sum" and rows:
+        last_period = max(r.period_date for r in rows)
+        rows = [r for r in rows if r.period_date == last_period]
+    if not rows:
+        return []
+
+    by_dim: dict[str, list[DatasetRow]] = {}
+    for r in rows:
+        by_dim.setdefault(r.dimension_key or "all", []).append(r)
+
+    items: list[dict[str, Any]] = []
+    for dim, dim_rows in by_dim.items():
+        value, row_count = compute_metric_value(dim_rows, code)
+        items.append(
+            {
+                "dimension": dim,
+                "value": float(value),
+                "row_count": row_count,
+            }
+        )
+    items.sort(key=lambda x: x["value"], reverse=True)
+    return items[: max(1, limit)]
+
+
+def service_funnel(
+    db: Session,
+    organization_id: uuid.UUID,
+    start: date,
+    end: date,
+) -> list[dict[str, Any]]:
+    """Simple service-ops funnel from Service Jobs measures (opened → completed)."""
+    rows = _load_rows(db, organization_id, "Service Jobs", start, end)
+    if not rows:
+        return []
+    opened = sum((_to_decimal(r.measures.get("opened")) for r in rows), Decimal("0"))
+    completed = sum(
+        (_to_decimal(r.measures.get("completed")) for r in rows), Decimal("0")
+    )
+    cancelled = sum(
+        (_to_decimal(r.measures.get("cancelled")) for r in rows), Decimal("0")
+    )
+    return [
+        {"stage": "Opened", "value": float(opened)},
+        {"stage": "Completed", "value": float(completed)},
+        {"stage": "Cancelled", "value": float(cancelled)},
+    ]

@@ -101,9 +101,11 @@ def test_dashboard_default_kpis(client) -> None:
     assert res.status_code == 200
     body = res.json()
     assert body["name"] == "Executive Overview"
-    assert len(body["widgets"]) == 6
+    kpi_widgets = [w for w in body["widgets"] if w["widget_type"] == "kpi"]
+    assert len(kpi_widgets) == 6
+    assert any(w["widget_type"] == "trend" for w in body["widgets"])
     expected = expected_kpis_for_range(SEED_MONTHS[0], month_end(SEED_MONTHS[-1]))
-    for w in body["widgets"]:
+    for w in kpi_widgets:
         code = w["metric_code"]
         assert abs(Decimal(str(w["value"])) - expected[code]) < Decimal("0.0002")
         assert w["formula"]

@@ -20,7 +20,10 @@ from app.services.kpi_engine import (
     METRIC_SOURCES,
     compute_all_kpis,
     compute_kpi,
+    dimension_breakdown,
     drill_rows,
+    metric_trend,
+    service_funnel,
 )
 from app.services.seed_math import SEED_MONTHS, month_end
 
@@ -207,6 +210,102 @@ def export_metrics_csv(
         iter([buf.getvalue()]),
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="metrics.csv"'},
+    )
+
+
+class TrendPointOut(BaseModel):
+    period: str
+    value: float
+    row_count: int
+
+
+class TrendResponse(BaseModel):
+    metric_code: str
+    period_start: str
+    period_end: str
+    series: list[TrendPointOut]
+
+
+class BreakdownItemOut(BaseModel):
+    dimension: str
+    value: float
+    row_count: int
+
+
+class BreakdownResponse(BaseModel):
+    metric_code: str
+    period_start: str
+    period_end: str
+    items: list[BreakdownItemOut]
+
+
+class FunnelStageOut(BaseModel):
+    stage: str
+    value: float
+
+
+class FunnelResponse(BaseModel):
+    period_start: str
+    period_end: str
+    items: list[FunnelStageOut]
+
+
+@router.get("/charts/funnel", response_model=FunnelResponse)
+def chart_funnel(
+    db: DbSession,
+    principal: CurrentPrincipal,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> FunnelResponse:
+    start, end = _parse_range(start_date, end_date)
+    items = service_funnel(db, principal.organization_id, start, end)
+    return FunnelResponse(
+        period_start=start.isoformat(),
+        period_end=end.isoformat(),
+        items=[FunnelStageOut(**x) for x in items],
+    )
+
+
+@router.get("/{code}/trend", response_model=TrendResponse)
+def metric_trend_endpoint(
+    code: str,
+    db: DbSession,
+    principal: CurrentPrincipal,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> TrendResponse:
+    if code not in METRIC_SOURCES:
+        raise AppError(404, "not_found", "Metric not found")
+    start, end = _parse_range(start_date, end_date)
+    series = metric_trend(db, principal.organization_id, code, start, end)
+    return TrendResponse(
+        metric_code=code,
+        period_start=start.isoformat(),
+        period_end=end.isoformat(),
+        series=[TrendPointOut(**p) for p in series],
+    )
+
+
+@router.get("/{code}/breakdown", response_model=BreakdownResponse)
+def metric_breakdown_endpoint(
+    code: str,
+    db: DbSession,
+    principal: CurrentPrincipal,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    limit: int = Query(10, ge=1, le=50),
+) -> BreakdownResponse:
+    if code not in METRIC_SOURCES:
+        raise AppError(404, "not_found", "Metric not found")
+    start, end = _parse_range(start_date, end_date)
+    items = dimension_breakdown(
+        db, principal.organization_id, code, start, end, limit=limit
+    )
+    return BreakdownResponse(
+        metric_code=code,
+        period_start=start.isoformat(),
+        period_end=end.isoformat(),
+        items=[BreakdownItemOut(**x) for x in items],
     )
 
 

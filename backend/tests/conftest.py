@@ -13,7 +13,10 @@ from sqlalchemy.pool import StaticPool
 from app.core.deps import get_db
 from app.core.security import hash_password
 from app.main import app
+from decimal import Decimal
+
 from app.models import (
+    AlertRule,
     Base,
     Dashboard,
     DashboardWidget,
@@ -245,12 +248,13 @@ def db_session(db_engine) -> Session:
         name="Executive Overview",
         description="Default demo dashboard",
         default_date_range_days=365,
-        layout={"columns": 2},
+        layout={"columns": 2, "chart_row": True},
         is_default=True,
     )
     session.add(dashboard)
     session.flush()
-    for pos, code in enumerate(METRIC_DEFS):
+    pos = 0
+    for code in METRIC_DEFS:
         session.add(
             DashboardWidget(
                 id=uuid.uuid4(),
@@ -264,6 +268,73 @@ def db_session(db_engine) -> Session:
                 is_visible=True,
             )
         )
+        pos += 1
+    session.add(
+        DashboardWidget(
+            id=uuid.uuid4(),
+            organization_id=ORG_A,
+            dashboard_id=dashboard.id,
+            metric_definition_id=metrics_by_code["revenue"].id,
+            title="Revenue trend",
+            widget_type="trend",
+            config={"metric_code": "revenue"},
+            position=pos,
+            is_visible=True,
+        )
+    )
+    pos += 1
+    session.add(
+        DashboardWidget(
+            id=uuid.uuid4(),
+            organization_id=ORG_A,
+            dashboard_id=dashboard.id,
+            metric_definition_id=metrics_by_code["revenue"].id,
+            title="Revenue by channel",
+            widget_type="breakdown",
+            config={"metric_code": "revenue", "limit": 10},
+            position=pos,
+            is_visible=True,
+        )
+    )
+    pos += 1
+    session.add(
+        DashboardWidget(
+            id=uuid.uuid4(),
+            organization_id=ORG_A,
+            dashboard_id=dashboard.id,
+            metric_definition_id=metrics_by_code["service_completion_rate"].id,
+            title="Service funnel",
+            widget_type="funnel",
+            config={},
+            position=pos,
+            is_visible=True,
+        )
+    )
+
+    session.add(
+        AlertRule(
+            id=uuid.uuid4(),
+            organization_id=ORG_A,
+            name="High expenses threshold",
+            metric_definition_id=metrics_by_code["expenses"].id,
+            condition="above",
+            threshold=Decimal("45000.0000"),
+            is_active=True,
+            config={"notify": "in_app"},
+        )
+    )
+    session.add(
+        AlertRule(
+            id=uuid.uuid4(),
+            organization_id=ORG_A,
+            name="Low service completion",
+            metric_definition_id=metrics_by_code["service_completion_rate"].id,
+            condition="below",
+            threshold=Decimal("0.8500"),
+            is_active=True,
+            config={"notify": "in_app"},
+        )
+    )
 
     session.commit()
     try:

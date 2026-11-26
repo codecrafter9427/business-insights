@@ -123,4 +123,6 @@ def test_viewer_can_read_dashboard(client) -> None:
     headers = auth_header(client, "viewer@insights.example.com")
     res = client.get("/api/v1/dashboards/default", headers=headers)
     assert res.status_code == 200
-    assert len(res.json()["widgets"]) == 6
+    widgets = res.json()["widgets"]
+    assert len(widgets) >= 6
+    assert sum(1 for w in widgets if w["widget_type"] == "kpi") == 6

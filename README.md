@@ -2,22 +2,22 @@
 
 Trustworthy small-business reporting across sales, expenses, inventory, invoices, and service operations—without enterprise BI complexity.
 
-**Status:** Milestone 3 complete (ask-metrics, weekly/period summary, Metric Story differentiator via DemoAIProvider + optional Ollama). Charts polish, layout customization, and mobile remain backlog (M4).
+**Status:** Milestone 4 complete (charts, layout customization, in-app alerts, demo reset, Android KPI API polish, tests, DEMO.md).
 
 ## Purpose
 
-Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets, saved reports, alerts, and explainable AI summaries (“Metric Story”). The first MVP uses its **own seeded demo dataset** and CSV import. Optional connectors to other portfolio products are a later milestone—**no cross-product coupling** in this product.
+Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets, saved reports, threshold alerts, and explainable AI summaries (“Metric Story”). The first MVP uses its **own seeded demo dataset** and CSV import. Optional connectors to other portfolio products are a later milestone—**no cross-product coupling** in this product.
 
 ## Stack
 
 | Layer | Technology |
 |-------|------------|
-| Web | Next.js + TypeScript |
+| Web | Next.js + TypeScript (SVG charts — no paid BI SaaS) |
 | Backend | FastAPI, Pydantic, SQLAlchemy, Alembic |
 | API | REST JSON under `/api/v1` |
 | Database | PostgreSQL (UUID PKs, UTC timestamps) |
-| AI | `AIProvider` + deterministic `DemoAIProvider` (default); optional local Ollama adapter |
-| Mobile | Kotlin Multiplatform shared logic + native Android UI (iOS UI follow-up) |
+| AI | `AIProvider` + deterministic `DemoAIProvider` (default); optional local Ollama |
+| Mobile | KMP shared models + native Android UI (HttpURLConnection client) |
 
 ## Local setup
 
@@ -60,7 +60,14 @@ python -m scripts.seed
 uvicorn app.main:app --reload --port 8005
 ```
 
-Health check: `GET http://localhost:8005/health`
+Health check: `GET http://localhost:8005/health` → version `0.4.0-m4`.
+
+Demo reset (re-seed):
+
+```bash
+python -m scripts.demo_reset
+# or POST /api/v1/demo/reset as admin
+```
 
 ### 4. Web
 
@@ -70,15 +77,39 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3005`. Use demo credentials below against the running API.
+Open `http://localhost:3005`. Quality gates:
 
-### 5. Mobile (Android) — optional
+```bash
+npm run typecheck
+npm run lint
+```
+
+### 5. Mobile (Android)
+
+#### Android Studio sync
+
+1. Open Android Studio → **File → Open** → select `products/business-insights/mobile` (the Gradle root with `settings.gradle.kts`).
+2. Trust the project if prompted. Wait for Gradle sync (`:shared`, `:androidApp`).
+3. If sync fails: **File → Sync Project with Gradle Files**, or Invalidate Caches / restart.
+4. Ensure JDK 17 is selected (**Settings → Build → Gradle → Gradle JDK**).
+5. Start the API on the host at port **8005**. Emulator reaches it via `http://10.0.2.2:8005` (`ApiConfig.DEFAULT_BASE_URL`).
+6. Run configuration: `androidApp` on an API 26+ emulator or device.
+7. CLI alternative:
 
 ```bash
 cd mobile
-# Open in Android Studio, or:
 ./gradlew :androidApp:assembleDebug
+# Windows: gradlew.bat :androidApp:assembleDebug
 ```
+
+Physical device: set `ApiConfig` / client base URL to your LAN IP instead of `10.0.2.2`.
+
+#### Mobile behaviour (M4)
+
+- Demo login hits `/api/v1/auth/demo-login`; falls back to offline demo session if API is down.
+- KPI cards load from `/api/v1/metrics` with editable date range.
+- Latest dashboard is cached read-only with a **last updated** timestamp.
+- Share uses the platform share sheet (text summary).
 
 ## Demo credentials
 
@@ -92,66 +123,34 @@ All users belong to org **Northwind Insights Demo**. A second org (**Acme Analyt
 
 Auth is **demo login only**—HMAC bearer tokens + PBKDF2 password hashes. Not production security.
 
-**Roles:** Admin/Analyst can import and mutate; Viewer is read-only (dashboard/datasets/metrics/AI ask).
+**Roles:** Admin/Analyst can import, mutate layout/alerts, and (admin) demo-reset; Viewer is read-only.
 
 ## AI setup (works without Ollama)
 
-Default configuration needs **no model download and no network**:
+Default: `AI_PROVIDER=demo` — no model download. Optional Ollama falls back to demo if unreachable. **No paid LLM APIs.**
 
-1. Keep `AI_PROVIDER=demo` in `.env` (this is the default in `.env.example`).
-2. Start the API as usual. All `/api/v1/ai/*` endpoints use `DemoAIProvider`.
-3. The provider narrates **only** figures returned by allowlisted metric tools (`get_metric`, `compare_periods`, `dimension_breakdown`). KPI math stays in `kpi_engine.py`.
-4. Open **Insights** in the web app to try ask-metrics, weekly summary, and Metric Story.
+See Insights page for ask-metrics, weekly summary, and Metric Story.
 
-Optional Ollama (local only):
+## Milestone 4 demo steps
 
-```bash
-# Install Ollama, pull an open model, then:
-# AI_PROVIDER=ollama
-# OLLAMA_BASE_URL=http://localhost:11434
-# OLLAMA_MODEL=llama3.2
-```
+Full scripted checklist: **[DEMO.md](./DEMO.md)**.
 
-If Ollama is unreachable, the adapter falls back to `DemoAIProvider` automatically. **No paid LLM APIs.**
+Short path:
 
-AI rules enforced in this product:
-
-- Answers identify metric + date range used
-- Facts are separated from hypotheses
-- Insufficient data is stated when no rows / no allowlisted metric match
-- AI endpoints are read-only (cannot mutate business/financial records)
-- Every Metric Story claim links to metric + date range
-
-## Milestone 3 demo steps
-
-1. Start Postgres, migrate, seed, and run API on port **8005**; run web on **3005**.
-2. Sign in as `demo@insights.example.com` / `demo`.
-3. Open **Insights**.
-4. **Ask metrics** — ask `What was our revenue last month?` Confirm the answer names revenue, shows Oct 2026 range, and cites a retrieved value. Try `What is our EBITDA?` and confirm **Insufficient data**.
-5. **Weekly summary** — Run with defaults. Confirm period comparison (Oct 2026 vs Sep 2026) across KPIs with facts listed.
-6. **Metric Story** — Select Revenue and Run. Confirm what changed, dimensional deltas (e.g. web/retail/partner), hypotheses labeled separately, investigate-next steps, and claim links on each fact.
-7. Optionally re-check Dashboard / Imports from M2 still work.
-
-## Milestone 2 demo steps (still valid)
-
-1. **Dashboard** — date range Nov 2025–Oct 2026; six KPI cards with formula/sources/caveats; Drill + Export CSV.
-2. **Datasets** / **Metrics** / **Imports** — as in M2 (CSV mapping reports invalid rows; viewer cannot import).
-
-Sample CSV for import:
-
-```csv
-period,channel,revenue,units,cogs
-2026-11-01,web,55000,400,22000
-2026-11-01,retail,48000,350,19000
-bad-date,web,100,1,50
-```
+1. Start Postgres, migrate, seed, API `:8005`, web `:3005`.
+2. Sign in as admin.
+3. **Dashboard** — presets, trend/breakdown/funnel charts, Drill, Export CSV.
+4. **Customize layout** — reorder/hide → Save.
+5. **Alerts** — evaluate firings; create/disable a threshold rule (in-app only).
+6. **Demo reset** from dashboard or `python -m scripts.demo_reset`.
+7. Optional: Android KPI refresh + offline cache + Share.
 
 ## Seed contents
 
-- 12 months of fictional monthly time-series rows (Nov 2025–Oct 2026)
-- 5 datasets: Sales Orders, Operating Expenses, Inventory Valuation, Invoices AR/AP, Service Jobs
-- 6 metric definitions with formulas/caveats
-- Executive dashboard widgets, one saved report, one alert rule, audit event
+- 12 months of fictional monthly time-series (Nov 2025–Oct 2026)
+- 5 datasets, 6 metric definitions
+- Executive dashboard: 6 KPI widgets + trend + breakdown(s) + service funnel
+- Saved report stub, ≥2 alert rules, audit event
 
 ## Tests
 
@@ -161,40 +160,47 @@ cd backend
 pytest -q
 ```
 
-Coverage includes: `/health`, demo login + roles, org-scoped datasets, KPI engine vs seed expectations, dashboard KPIs, CSV import preview, drill, export, viewer forbidden on import, **AI auth**, **ask-metrics with retrieved values**, **insufficient-data paths**, weekly summary, Metric Story claim links, AI read-only (no dataset mutation).
+Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill/export, AI ask/story, **charts (trend/breakdown/funnel)**, **layout reorder/hide**, **alert evaluate/create**, **demo reset admin-only**.
 
-## Milestones
+## Architecture (brief)
 
-1. **Foundation (done):** env, Compose Postgres, models/migrations, demo auth, seed, health + auth/tenant smoke tests.
-2. **Core data & CRUD (done):** datasets/rows/export, CSV import wizard, metric definitions, deterministic KPI engine + unit tests, executive dashboard + drill, org-scoped mutation roles.
-3. **AI + differentiator (done):** DemoAIProvider + optional Ollama, ask-metrics, weekly/period summary, Metric Story, Insights web UI, AI tests.
-4. **Polish:** charts, dashboard layout customization, alerts UX, mobile offline cache + share, demo reset, E2E/CI gates.
+- Organization-scoped entities; mutations require admin/analyst.
+- KPI math is deterministic in `kpi_engine.py` (never AI).
+- Chart series/breakdown/funnel are computed server-side; web renders free SVG/CSS charts.
+- Alerts evaluate thresholds in-process; no push vendor.
+- Mobile shares the same backend; cache is local SharedPreferences.
 
-## Known limitations / backlog (M4)
-
-- Chart widgets and dashboard layout customization not polished.
-- Saved reports UI is minimal (CSV export available).
-- Demo auth is prototype-grade; no hosted IdP.
-- Mobile offline cache and NL question are backlog.
-- Seed cadence is monthly; “weekly summary” compares equal-length periods (default latest month vs prior).
-- No connectors to Inventory, CRM, Field Service, or Invoice AI.
-- See [MVP_SPEC.md](./MVP_SPEC.md) for full backlog.
-
-## API surface (Milestone 3)
+## API surface (Milestone 4)
 
 | Group | Status |
 |-------|--------|
-| `/health` | Live |
-| `/api/v1/auth/demo-login`, `/auth/me` | Live (demo) |
-| `/api/v1/datasets` | List/get/patch, rows, CSV export |
-| `/api/v1/imports` | Upload → mapping → preview → commit |
-| `/api/v1/metric-definitions` | List/get (formula, sources, caveats) |
-| `/api/v1/metrics` | Compute by date range, drill, CSV export |
-| `/api/v1/dashboards` | List/get/default with live KPI widgets |
-| `/api/v1/reports` | List + metrics CSV export |
-| `/api/v1/ai/ask-metrics` | Live (auth; allowlisted tools + DemoAI) |
-| `/api/v1/ai/weekly-summary` | Live (period comparisons) |
-| `/api/v1/ai/metric-story` | Live (Metric Story differentiator) |
-| `/api/v1/alerts` | Coming Soon stub |
+| `/health` | Live (`0.4.0-m4`) |
+| `/api/v1/auth/*` | Live (demo) |
+| `/api/v1/datasets` | Live |
+| `/api/v1/imports` | Live |
+| `/api/v1/metric-definitions` | Live |
+| `/api/v1/metrics` | Compute, drill, export, **trend**, **breakdown**, **funnel** |
+| `/api/v1/dashboards` | Default + **layout PATCH** (reorder/hide) |
+| `/api/v1/widgets` | List + patch |
+| `/api/v1/reports` | List + CSV export |
+| `/api/v1/alerts` | Rules CRUD subset + **evaluate** |
+| `/api/v1/ai/*` | Ask, weekly summary, Metric Story |
+| `/api/v1/demo/reset` | Admin re-seed |
 
-See [MVP_SPEC.md](./MVP_SPEC.md) for roles, entities, and acceptance criteria.
+## Milestones
+
+1. Foundation — done  
+2. Core data & CRUD — done  
+3. AI + Metric Story — done  
+4. **Polish** — done (this README / DEMO.md)
+
+## Known limitations / backlog
+
+- Saved reports UI remains minimal (CSV export available).
+- Demo auth is prototype-grade; no hosted IdP.
+- Mobile NL question / deep drill UI still thin vs web.
+- Seed cadence is monthly; “weekly summary” compares equal-length periods.
+- No connectors to other portfolio products.
+- iOS native UI deferred (KMP shared models ready).
+
+See [MVP_SPEC.md](./MVP_SPEC.md) for entities and acceptance criteria.

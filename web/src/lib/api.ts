@@ -20,6 +20,7 @@ async function apiFetch<T>(
     const body = (await res.json().catch(() => null)) as ApiError | null;
     throw new Error(body?.error?.message ?? `Request failed (${res.status})`);
   }
+  if (res.status === 204) return undefined as T;
   const ct = res.headers.get("content-type") ?? "";
   if (ct.includes("text/csv")) {
     return (await res.text()) as T;
@@ -68,10 +69,24 @@ export type MetricDefinition = {
   refresh_cadence: string;
 };
 
+export type ChartPayload = {
+  kind: "trend" | "breakdown" | "funnel";
+  metric_code?: string;
+  series?: Array<{ period: string; value: number; row_count?: number }>;
+  items?: Array<{
+    dimension?: string;
+    stage?: string;
+    value: number;
+    row_count?: number;
+  }>;
+};
+
 export type DashboardWidget = {
   id: string;
   title: string;
   widget_type: string;
+  position: number;
+  is_visible: boolean;
   metric_code: string | null;
   value: number | null;
   unit: string | null;
@@ -79,6 +94,7 @@ export type DashboardWidget = {
   source_fields: string[] | null;
   caveats: string | null;
   row_count: number | null;
+  chart: ChartPayload | null;
 };
 
 export type Dashboard = {
@@ -87,6 +103,7 @@ export type Dashboard = {
   description: string | null;
   period_start: string;
   period_end: string;
+  layout: Record<string, unknown>;
   widgets: DashboardWidget[];
 };
 
@@ -118,6 +135,29 @@ export type AIResponse = {
   requires_confirmation: boolean;
 };
 
+export type AlertRule = {
+  id: string;
+  name: string;
+  metric_code: string | null;
+  metric_name: string | null;
+  condition: string;
+  threshold: number;
+  is_active: boolean;
+};
+
+export type AlertFiring = {
+  rule_id: string;
+  rule_name: string;
+  metric_code: string;
+  metric_name: string;
+  condition: string;
+  threshold: number;
+  current_value: number;
+  unit: string;
+  triggered: boolean;
+  message: string;
+};
+
 export const api = {
   listDatasets: () =>
     apiFetch<{ items: Dataset[]; total: number }>("/api/v1/datasets"),
@@ -132,15 +172,31 @@ export const api = {
     apiFetch<{ items: MetricDefinition[]; total: number }>(
       "/api/v1/metric-definitions"
     ),
-  getDefaultDashboard: (start?: string, end?: string) => {
+  getDefaultDashboard: (
+    start?: string,
+    end?: string,
+    includeHidden = false
+  ) => {
     const params = new URLSearchParams();
     if (start) params.set("start_date", start);
     if (end) params.set("end_date", end);
+    if (includeHidden) params.set("include_hidden", "true");
     const q = params.toString();
     return apiFetch<Dashboard>(
       `/api/v1/dashboards/default${q ? `?${q}` : ""}`
     );
   },
+  updateDashboardLayout: (
+    dashboardId: string,
+    payload: {
+      layout?: Record<string, unknown>;
+      widgets?: Array<{ id: string; position: number; is_visible: boolean }>;
+    }
+  ) =>
+    apiFetch<Dashboard>(`/api/v1/dashboards/${dashboardId}/layout`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   drillMetric: (code: string, start: string, end: string) =>
     apiFetch<{
       items: DatasetRow[];
@@ -200,6 +256,43 @@ export const api = {
     apiFetch<AIResponse>("/api/v1/ai/metric-story", {
       method: "POST",
       body: JSON.stringify({ input, context_ids: [], options }),
+    }),
+  listAlertRules: () =>
+    apiFetch<{ items: AlertRule[]; total: number }>("/api/v1/alerts"),
+  evaluateAlerts: (start?: string, end?: string) => {
+    const params = new URLSearchParams();
+    if (start) params.set("start_date", start);
+    if (end) params.set("end_date", end);
+    const q = params.toString();
+    return apiFetch<{
+      period_start: string;
+      period_end: string;
+      firings: AlertFiring[];
+      triggered_count: number;
+    }>(`/api/v1/alerts/evaluate${q ? `?${q}` : ""}`);
+  },
+  createAlertRule: (body: {
+    name: string;
+    metric_code: string;
+    condition: "above" | "below";
+    threshold: number;
+    is_active?: boolean;
+  }) =>
+    apiFetch<AlertRule>("/api/v1/alerts", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  patchAlertRule: (
+    id: string,
+    body: Partial<{ name: string; condition: string; threshold: number; is_active: boolean }>
+  ) =>
+    apiFetch<AlertRule>(`/api/v1/alerts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  resetDemo: () =>
+    apiFetch<{ status: string; message: string }>("/api/v1/demo/reset", {
+      method: "POST",
     }),
 };
 

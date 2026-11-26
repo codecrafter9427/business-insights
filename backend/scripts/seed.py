@@ -327,16 +327,22 @@ def seed() -> None:
             id=uuid.uuid4(),
             organization_id=ORG_ID,
             name="Executive Overview",
-            description="Default demo dashboard (widgets Coming Soon on web).",
-            default_date_range_days=90,
-            layout={"columns": 2},
+            description="Default demo dashboard with KPIs, trend, breakdown, and funnel.",
+            default_date_range_days=365,
+            layout={"columns": 2, "chart_row": True},
             is_default=True,
         )
         db.add(dashboard)
         db.flush()
-        for pos, code in enumerate(
-            ["revenue", "expenses", "gross_margin", "receivables", "inventory_value", "service_completion_rate"]
-        ):
+        pos = 0
+        for code in [
+            "revenue",
+            "expenses",
+            "gross_margin",
+            "receivables",
+            "inventory_value",
+            "service_completion_rate",
+        ]:
             db.add(
                 DashboardWidget(
                     id=uuid.uuid4(),
@@ -350,6 +356,62 @@ def seed() -> None:
                     is_visible=True,
                 )
             )
+            pos += 1
+        db.add(
+            DashboardWidget(
+                id=uuid.uuid4(),
+                organization_id=ORG_ID,
+                dashboard_id=dashboard.id,
+                metric_definition_id=metrics_by_code["revenue"].id,
+                title="Revenue trend",
+                widget_type="trend",
+                config={"metric_code": "revenue"},
+                position=pos,
+                is_visible=True,
+            )
+        )
+        pos += 1
+        db.add(
+            DashboardWidget(
+                id=uuid.uuid4(),
+                organization_id=ORG_ID,
+                dashboard_id=dashboard.id,
+                metric_definition_id=metrics_by_code["revenue"].id,
+                title="Revenue by channel",
+                widget_type="breakdown",
+                config={"metric_code": "revenue", "limit": 10},
+                position=pos,
+                is_visible=True,
+            )
+        )
+        pos += 1
+        db.add(
+            DashboardWidget(
+                id=uuid.uuid4(),
+                organization_id=ORG_ID,
+                dashboard_id=dashboard.id,
+                metric_definition_id=metrics_by_code["expenses"].id,
+                title="Expenses by category",
+                widget_type="breakdown",
+                config={"metric_code": "expenses", "limit": 10},
+                position=pos,
+                is_visible=True,
+            )
+        )
+        pos += 1
+        db.add(
+            DashboardWidget(
+                id=uuid.uuid4(),
+                organization_id=ORG_ID,
+                dashboard_id=dashboard.id,
+                metric_definition_id=metrics_by_code["service_completion_rate"].id,
+                title="Service funnel",
+                widget_type="funnel",
+                config={},
+                position=pos,
+                is_visible=True,
+            )
+        )
 
         db.add(
             SavedReport(
@@ -371,6 +433,30 @@ def seed() -> None:
                 condition="above",
                 threshold=Decimal("45000.0000"),
                 is_active=True,
+                config={"notify": "in_app"},
+            )
+        )
+        db.add(
+            AlertRule(
+                id=uuid.uuid4(),
+                organization_id=ORG_ID,
+                name="Low service completion",
+                metric_definition_id=metrics_by_code["service_completion_rate"].id,
+                condition="below",
+                threshold=Decimal("0.8500"),
+                is_active=True,
+                config={"notify": "in_app"},
+            )
+        )
+        db.add(
+            AlertRule(
+                id=uuid.uuid4(),
+                organization_id=ORG_ID,
+                name="Revenue floor (inactive demo)",
+                metric_definition_id=metrics_by_code["revenue"].id,
+                condition="below",
+                threshold=Decimal("100000.0000"),
+                is_active=False,
                 config={"notify": "in_app"},
             )
         )

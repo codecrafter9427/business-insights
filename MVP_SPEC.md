@@ -45,12 +45,16 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 | `/metrics` | Compute KPIs by date range, drill, CSV export | Live |
 | `/metric-definitions` | KPI definitions (formula, sources, caveats) | Live |
 | `/dashboards` | Default + list with live KPI widgets | Live |
-| `/widgets` | Pointer to dashboards (layout customization later) | Partial |
+| `/widgets` | List + patch visibility/position | Live (M4) |
 | `/reports` | List + metrics CSV export | Partial |
-| `/alerts` | Alert rules and recent alerts | Stub |
+| `/alerts` | Alert rules + in-app evaluate | Live (M4) |
+| `/demo/reset` | Admin re-seed | Live (M4) |
 | `/ai/ask-metrics` | NL question over allowlisted metric tools | Live (M3) |
 | `/ai/weekly-summary` | Period comparison summary | Live (M3) |
 | `/ai/metric-story` | **Metric Story** differentiator | Live (M3) |
+| `/metrics/{code}/trend` | Monthly trend series | Live (M4) |
+| `/metrics/{code}/breakdown` | Dimension breakdown | Live (M4) |
+| `/metrics/charts/funnel` | Service funnel | Live (M4) |
 
 Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every business endpoint. Mutations require admin or analyst.
 
@@ -79,10 +83,14 @@ Rules:
 - [x] Backend KPI calculations match seeded expected values.
 - [x] Each KPI shows formula, source fields, and date range.
 - [x] AI answers use retrieved metrics and period; insufficient data is stated.
-- [ ] Mobile offline cache of latest dashboard is read-only and shows last-updated time.
-- [x] Demo login works against the same backend (web wired; mobile shell pending).
+- [x] Mobile offline cache of latest dashboard is read-only and shows last-updated time.
+- [x] Demo login works against the same backend (web + Android API client).
 - [x] No paid API required; DemoAIProvider default + optional Ollama adapter.
 - [x] Unimplemented UI is marked Coming Soon and disabled.
+- [x] Charts (trend, breakdown, funnel) on web without paid BI SaaS.
+- [x] Dashboard layout customization (reorder/hide).
+- [x] In-app threshold alerts (no paid push).
+- [x] Demo reset endpoint/script.
 
 ## Seed targets (Milestone 1 — done)
 
@@ -117,17 +125,17 @@ Rules:
 
 Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customization.
 
-### Milestone 4 — Polish
+### Milestone 4 — Polish (done)
 
-8. Charts (trend, category, top products/customers, funnel) on web
-9. Dashboard layout customization (reorder/hide)
-10. Saved reports / saved filters UX
-11. Alert rules and in-app threshold/anomaly alerts
-12. Mobile: date range, saved reports, NL question, share sheet, offline cache
-13. Demo reset endpoint/UI
-14. Optional future connectors to other portfolio products
-15. iOS native UI (KMP shared already planned)
-16. API/E2E tests, lint/format/type CI gates
+8. [x] Charts (trend, category breakdown, service funnel) on web — free SVG/CSS
+9. [x] Dashboard layout customization (reorder/hide)
+10. [ ] Saved reports / saved filters UX (still minimal; CSV export live)
+11. [x] Alert rules and in-app threshold alerts (no paid push)
+12. [x] Mobile: date range, share sheet, offline cache (+ last updated); NL question still thin
+13. [x] Demo reset endpoint/UI + `scripts.demo_reset`
+14. [ ] Optional future connectors to other portfolio products
+15. [ ] iOS native UI (KMP shared models ready)
+16. [x] Expanded pytest + web typecheck/lint scripts
 
 ## Assumptions
 
