@@ -1,9 +1,43 @@
-"""ORM models placeholder.
+"""ORM models for Business Insights."""
 
-Planned entities (Milestone 2+):
-Organization, User, Dataset, DataSource, ImportJob, ImportMapping,
-MetricDefinition, Dashboard, DashboardWidget, SavedReport, AlertRule,
-MetricSnapshot, AuditEvent.
-"""
+from app.models.base import Base
+from app.models.entities import (
+    AlertRule,
+    AuditEvent,
+    Dashboard,
+    DashboardWidget,
+    DataSource,
+    DataSourceKind,
+    Dataset,
+    DatasetRow,
+    ImportJob,
+    ImportJobStatus,
+    ImportMapping,
+    MetricDefinition,
+    MetricSnapshot,
+    Organization,
+    SavedReport,
+    User,
+    UserRole,
+)
 
-# from app.models.entities import Organization  # noqa: F401 — when implemented
+__all__ = [
+    "Base",
+    "Organization",
+    "User",
+    "UserRole",
+    "DataSource",
+    "DataSourceKind",
+    "Dataset",
+    "DatasetRow",
+    "ImportJob",
+    "ImportJobStatus",
+    "ImportMapping",
+    "MetricDefinition",
+    "Dashboard",
+    "DashboardWidget",
+    "SavedReport",
+    "AlertRule",
+    "MetricSnapshot",
+    "AuditEvent",
+]

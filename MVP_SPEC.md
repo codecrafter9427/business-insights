@@ -1,6 +1,6 @@
 # Business Insights — MVP Specification
 
-Scaffold-aligned product spec derived from portfolio `REQUIREMENTS.md` (Product 5). Features marked **Coming Soon** or listed under Backlog are not implemented in the current skeleton.
+Product spec derived from portfolio `REQUIREMENTS.md` (Product 5). Features marked **Coming Soon** or listed under Backlog are not implemented yet.
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Trustworthy small-business reporting across sales, expenses, inventory, invoices
 | Analyst | Datasets, imports, metric definitions, dashboards, saved reports, AI ask/summary |
 | Viewer | Read dashboards, KPIs, reports; no import/mutate |
 
-Demo seed must include at least two roles and a demo organization.
+Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests.
 
 ## Entities
 
@@ -23,6 +23,7 @@ Demo seed must include at least two roles and a demo organization.
 | Organization | Tenant root; all records organization-scoped |
 | User | Demo login users with roles |
 | Dataset | Named collection of imported/seeded rows |
+| DatasetRow | Monthly fact rows (seed / future imports) |
 | DataSource | Source metadata (CSV, seed, future connector) |
 | ImportJob | Upload/import run status and summary |
 | ImportMapping | Column mapping for CSV imports |
@@ -36,21 +37,22 @@ Demo seed must include at least two roles and a demo organization.
 
 ## API groups (`/api/v1`)
 
-| Group | Intent |
-|-------|--------|
-| `/datasets` | Dataset CRUD + list/search |
-| `/imports` | CSV import jobs, mapping, preview (stub) |
-| `/metrics` | Computed metric values / snapshots |
-| `/metric-definitions` | KPI definitions (formula, sources, caveats) |
-| `/dashboards` | Dashboard CRUD and layout |
-| `/widgets` | Widget config under dashboards |
-| `/reports` | Saved reports + CSV export stubs |
-| `/alerts` | Alert rules and recent alerts |
-| `/ai/ask-metrics` | NL question over allowlisted metric tools |
-| `/ai/weekly-summary` | Period comparison summary |
-| `/ai/metric-story` | **Metric Story** differentiator |
+| Group | Intent | M1 |
+|-------|--------|----|
+| `/auth` | Demo login + `/me` | Live |
+| `/datasets` | Dataset list/get (org-scoped); full CRUD later | Partial |
+| `/imports` | CSV import jobs, mapping, preview | Stub |
+| `/metrics` | Computed metric values / snapshots | Stub |
+| `/metric-definitions` | KPI definitions (formula, sources, caveats) | Partial |
+| `/dashboards` | Dashboard CRUD and layout | Stub |
+| `/widgets` | Widget config under dashboards | Stub |
+| `/reports` | Saved reports + CSV export | Stub |
+| `/alerts` | Alert rules and recent alerts | Stub |
+| `/ai/ask-metrics` | NL question over allowlisted metric tools | Stub |
+| `/ai/weekly-summary` | Period comparison summary | Stub |
+| `/ai/metric-story` | **Metric Story** differentiator | Stub |
 
-Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every endpoint (to be enforced when auth is real).
+Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every business endpoint.
 
 AI baseline: request `{input, context_ids, options}` → response `{result, explanation, sources, requires_confirmation}`.
 
@@ -78,30 +80,38 @@ Rules:
 - [ ] Each KPI shows formula, source fields, and date range.
 - [ ] AI answers use retrieved metrics and period; insufficient data is stated.
 - [ ] Mobile offline cache of latest dashboard is read-only and shows last-updated time.
-- [ ] Demo login works on web and mobile against the same backend.
-- [ ] No paid API required; Ollama or DemoAIProvider works for AI stubs.
-- [ ] Unimplemented UI is marked Coming Soon and disabled (scaffold: done).
+- [x] Demo login works against the same backend (web wired; mobile shell pending).
+- [x] No paid API required; Ollama or DemoAIProvider stubs present.
+- [x] Unimplemented UI is marked Coming Soon and disabled.
 
-## Seed targets (Milestone 2+)
+## Seed targets (Milestone 1 — done)
 
-- 12 months of fictional time-series data
-- 5 datasets
-- 6 metric definitions
-- Demo organization + ≥2 roles
-- Documented demo credentials
+- [x] 12 months of fictional time-series data
+- [x] 5 datasets
+- [x] 6 metric definitions
+- [x] Demo organization + ≥2 roles
+- [x] Documented demo credentials
 
-## Backlog (explicitly out of scaffold)
+## Milestone backlog
 
-1. Alembic models/migrations and realistic seed script
-2. Secure demo auth + tenant authorization middleware
-3. CSV import wizard (upload, mapping, preview, validation, summary)
-4. Deterministic KPI calculation engine + unit tests
-5. Charts (trend, category, top products/customers, funnel)
+### Milestone 2 — Core data & CRUD
+
+1. Full datasets / imports / metric-definitions / metrics CRUD
+2. CSV import wizard backend (upload, mapping, preview, validation, summary)
+3. Deterministic KPI calculation engine + unit tests vs seed snapshots
+4. Expand org-scoped authorization to all mutation endpoints
+
+### Milestone 3 — Vertical slice + AI differentiator
+
+5. Charts (trend, category, top products/customers, funnel) on web
 6. Drill from KPI/chart to underlying rows
 7. Dashboard layout customization (reorder/hide)
-8. Saved reports / saved filters + CSV export
-9. Alert rules and in-app threshold/anomaly alerts
-10. Real AI ask-metrics / weekly-summary / Metric Story with allowlisted tools
+8. Real AI ask-metrics / weekly-summary / **Metric Story** with allowlisted tools (DemoAI + optional Ollama)
+
+### Milestone 4 — Polish
+
+9. Saved reports / saved filters + CSV export UX
+10. Alert rules and in-app threshold/anomaly alerts
 11. Mobile: date range, saved reports, NL question, share sheet, offline cache
 12. Demo reset endpoint/UI
 13. Optional future connectors to other portfolio products
@@ -110,6 +120,6 @@ Rules:
 
 ## Assumptions
 
-- Scaffold only for Agent E sprint zero; vertical slice follows after approval.
 - PostgreSQL via Docker Compose is the only infra dependency for local demo.
-- Port defaults: Postgres `5436`, API `8005`, web `3005` (avoid clashes with sibling products).
+- Port defaults: Postgres `5437`, API `8005`, web `3005` (avoid clashes with sibling products).
+- Milestone 1 does not require mobile run or paid services.

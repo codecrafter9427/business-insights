@@ -2,11 +2,11 @@
 
 Trustworthy small-business reporting across sales, expenses, inventory, invoices, and service operations—without enterprise BI complexity.
 
-**Status:** Scaffold / Milestone 1 skeleton. Core KPI calculations, CSV import, charts, and real AI metric Q&A are **not** implemented yet.
+**Status:** Milestone 1 complete (env, Postgres, models/migrations, demo auth, seed, health + auth/tenant smoke tests). CSV import wizard, KPI charts, and Metric Story AI are **Coming Soon**.
 
 ## Purpose
 
-Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets, saved reports, alerts, and explainable AI summaries (“Metric Story”). The first MVP uses its **own seeded demo dataset** and CSV import. Optional connectors to other portfolio products are a later milestone—**no cross-product coupling** in this repo.
+Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets, saved reports, alerts, and explainable AI summaries (“Metric Story”). The first MVP uses its **own seeded demo dataset** and CSV import. Optional connectors to other portfolio products are a later milestone—**no cross-product coupling** in this product.
 
 ## Stack
 
@@ -26,7 +26,7 @@ Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets,
 - Docker Desktop (PostgreSQL via Compose)
 - Python 3.11+
 - Node.js 20+
-- Android Studio / JDK 17 (for mobile)
+- Android Studio / JDK 17 (for mobile; optional for M1)
 - Optional: [Ollama](https://ollama.com) with a local open model
 
 ### 1. Environment
@@ -43,7 +43,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-PostgreSQL listens on `localhost:5436` by default (see `.env.example`).
+PostgreSQL listens on `localhost:5437` by default (see `.env.example`; avoids sibling product port clashes).
 
 ### 3. Backend
 
@@ -55,9 +55,8 @@ python -m venv .venv
 # macOS/Linux:
 # source .venv/bin/activate
 pip install -r requirements.txt
-# Alembic + seed are placeholders until Milestone 1 is completed:
-# alembic upgrade head
-# python -m scripts.seed
+alembic upgrade head
+python -m scripts.seed
 uvicorn app.main:app --reload --port 8005
 ```
 
@@ -71,9 +70,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3005`. Demo login is a client-side placeholder (see credentials below).
+Open `http://localhost:3005`. Use demo credentials below against the running API.
 
-### 5. Mobile (Android)
+### 5. Mobile (Android) — optional for M1
 
 ```bash
 cd mobile
@@ -81,14 +80,34 @@ cd mobile
 ./gradlew :androidApp:assembleDebug
 ```
 
-## Demo credentials (placeholder)
+## Demo credentials
 
-| Field | Value |
-|-------|--------|
-| Email | `demo@insights.example.com` |
-| Password | `demo` |
+| Role | Email | Password |
+|------|-------|----------|
+| Admin | `demo@insights.example.com` | `demo` |
+| Analyst | `analyst@insights.example.com` | `demo` |
+| Viewer | `viewer@insights.example.com` | `demo` |
 
-Auth is a **demo login placeholder** only—not production security.
+All users belong to org **Northwind Insights Demo**. A second org (**Acme Analytics Sandbox**) is seeded only for tenant-isolation tests (`admin@acme-sandbox.example.com` / `demo`).
+
+Auth is **demo login only**—HMAC bearer tokens + PBKDF2 password hashes. Not production security.
+
+## Seed contents (Milestone 1)
+
+- 12 months of fictional monthly time-series rows
+- 5 datasets: Sales Orders, Operating Expenses, Inventory Valuation, Invoices AR/AP, Service Jobs
+- 6 metric definitions: revenue, expenses, gross_margin, receivables, inventory_value, service_completion_rate
+- Executive dashboard widgets, one saved report, one alert rule, audit event
+
+## Tests
+
+```bash
+cd backend
+.venv\Scripts\activate   # or source .venv/bin/activate
+pytest -q
+```
+
+Smoke coverage: `/health`, demo login (admin + analyst), `/auth/me`, org-scoped dataset list, cross-tenant 404.
 
 ## AI setup
 
@@ -97,26 +116,33 @@ Auth is a **demo login placeholder** only—not production security.
 - `OllamaAIProvider` is a stub adapter for a locally downloaded open model.
 - No paid LLM, OCR, analytics, or hosted SaaS is required.
 - AI may explain and summarize metrics; it must **not** mutate financial/business records.
-- KPI aggregation and calculations remain deterministic code (not yet implemented).
+- KPI aggregation remains deterministic code (engine arrives in Milestone 2).
 
 ## Milestones
 
-1. **Scaffold (current):** repo layout, Compose Postgres, FastAPI health + `/api/v1` stubs, web Coming Soon shell, Android KPI stubs, docs.
-2. **Core data & CRUD:** migrations, seed (12 months, 5 datasets, 6 metric definitions), auth, datasets/imports/metrics APIs.
-3. **Vertical slice:** CSV import wizard, KPI cards + charts from seed, drill-to-rows, Metric Story differentiator via DemoAI/Ollama.
-4. **Polish:** tests, lint/type checks, mobile offline cache, demo recording, documented limitations.
+1. **Foundation (done):** `.env.example`, Compose Postgres, SQLAlchemy models, Alembic, demo auth (≥2 roles) + org scoping, seed (12 months / 5 datasets / 6 metrics), `/health`, auth/tenant smoke tests, README.
+2. **Core data & CRUD:** datasets/imports/metrics APIs, deterministic KPI calculation engine + unit tests, CSV import pipeline (upload → map → preview → validate → summary).
+3. **Vertical slice:** web KPI cards + charts from seed, drill-to-rows, dashboard layout customization, Metric Story + ask-metrics / weekly-summary via DemoAI/Ollama.
+4. **Polish:** alerts UX, mobile offline cache + share, demo reset, E2E/demo recording, lint/type CI gates, documented limitations.
 
-## Known limitations
+## Known limitations / backlog (M2–M4)
 
-- No CSV import wizard, KPI calculations, charts, or real AI metric Q&A yet.
-- Demo auth is insecure; tenant authorization not enforced.
-- Alembic revision and seed scripts are placeholders.
-- Mobile is Android-first shell only; iOS UI is backlog.
+- No CSV import wizard UI yet (seed import job/mapping rows only).
+- No live KPI calculation engine or chart widgets on web (definitions + snapshots seeded).
+- Metric Story / ask-metrics / weekly-summary remain stubs.
+- Demo auth is prototype-grade; no hosted IdP.
+- Mobile is Android-first shell; offline cache and NL question are backlog.
 - No connectors to Inventory, CRM, Field Service, or Invoice AI.
-- Prototype security only—see `MVP_SPEC.md` backlog.
+- See [MVP_SPEC.md](./MVP_SPEC.md) for full backlog.
 
-## API surface (planned)
+## API surface
 
-`/datasets`, `/imports`, `/metrics`, `/metric-definitions`, `/dashboards`, `/widgets`, `/reports`, `/alerts`, `/ai/ask-metrics`, `/ai/weekly-summary`, `/ai/metric-story`
+| Group | M1 status |
+|-------|-----------|
+| `/health` | Live |
+| `/api/v1/auth/demo-login`, `/auth/me` | Live (demo) |
+| `/api/v1/datasets` | Org-scoped list/get |
+| `/api/v1/metric-definitions` | Org-scoped list/get |
+| `/api/v1/metrics`, `/imports`, `/dashboards`, `/widgets`, `/reports`, `/alerts`, `/ai/*` | Coming Soon stubs |
 
-See [MVP_SPEC.md](./MVP_SPEC.md) for roles, entities, acceptance criteria, and backlog.
+See [MVP_SPEC.md](./MVP_SPEC.md) for roles, entities, and acceptance criteria.

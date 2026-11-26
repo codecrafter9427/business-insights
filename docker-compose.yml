@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-insights_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-business_insights}
     ports:
-      - "${POSTGRES_PORT:-5436}:5432"
+      - "${POSTGRES_PORT:-5437}:5432"
     volumes:
       - business_insights_pgdata:/var/lib/postgresql/data
     healthcheck:

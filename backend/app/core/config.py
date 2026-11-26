@@ -1,13 +1,20 @@
 """Application settings loaded from environment placeholders."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PRODUCT_ROOT = Path(__file__).resolve().parents[3]
+_ENV_CANDIDATES = (
+    str(Path(".env")),
+    str(_PRODUCT_ROOT / ".env"),
+)
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_ENV_CANDIDATES,
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -15,12 +22,15 @@ class Settings(BaseSettings):
     app_name: str = "Business Insights API"
     api_v1_prefix: str = "/api/v1"
     database_url: str = (
-        "postgresql+psycopg://insights:insights_dev_password@localhost:5436/business_insights"
+        "postgresql+psycopg://insights:insights_dev_password@localhost:5437/business_insights"
     )
     cors_origins: str = "http://localhost:3005"
     demo_auth_enabled: bool = True
+    demo_secret_key: str = "insights-demo-secret-change-me"
     demo_user_email: str = "demo@insights.example.com"
     demo_user_password: str = "demo"
+    demo_analyst_email: str = "analyst@insights.example.com"
+    demo_analyst_password: str = "demo"
     ai_provider: str = "demo"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"

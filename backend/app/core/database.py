@@ -1,4 +1,4 @@
-"""SQLAlchemy engine/session stubs — models/migrations arrive in Milestone 2."""
+"""SQLAlchemy engine and session factory."""
 
 from collections.abc import Generator
 
@@ -9,7 +9,7 @@ from app.core.config import get_settings
 
 
 class Base(DeclarativeBase):
-    """Declarative base for future ORM models (UUID PKs, org-scoped)."""
+    """Declarative base for ORM models (UUID PKs, org-scoped)."""
 
 
 settings = get_settings()
