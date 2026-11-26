@@ -1,4 +1,4 @@
-"""AIProvider protocol and factory. Backend-only model calls; typed stubs."""
+"""AIProvider protocol and factory. Backend-only model calls; no paid APIs."""
 
 from typing import Protocol
 

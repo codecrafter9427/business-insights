@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/datasets", label: "Datasets", live: true },
   { href: "/imports", label: "Imports", live: true },
   { href: "/metrics", label: "Metrics", live: true },
+  { href: "/insights", label: "Insights", live: true },
   { href: "/reports", label: "Reports", live: false },
   { href: "/alerts", label: "Alerts", live: false },
 ];
@@ -37,7 +38,7 @@ export function AppNav() {
         <span className="brand-mark">BI</span>
         <div>
           <strong>Business Insights</strong>
-          <p className="muted small">Milestone 2</p>
+          <p className="muted small">Milestone 3</p>
         </div>
       </div>
       <nav aria-label="Primary">

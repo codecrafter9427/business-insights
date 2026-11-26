@@ -83,13 +83,14 @@ def _quantize(code: str, value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"))
 
 
-def _load_rows(
+def load_dataset_rows(
     db: Session,
     organization_id: uuid.UUID,
     dataset_name: str,
     start: date,
     end: date,
 ) -> list[DatasetRow]:
+    """Load org-scoped dataset rows for a period (used by KPI + AI tools)."""
     dataset = db.scalar(
         select(Dataset).where(
             Dataset.organization_id == organization_id,
@@ -111,6 +112,10 @@ def _load_rows(
             .order_by(DatasetRow.period_date, DatasetRow.dimension_key)
         ).all()
     )
+
+
+# Back-compat alias for internal callers
+_load_rows = load_dataset_rows
 
 
 def compute_metric_value(rows: list[DatasetRow], code: str) -> tuple[Decimal, int]:

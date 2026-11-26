@@ -48,9 +48,9 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 | `/widgets` | Pointer to dashboards (layout customization later) | Partial |
 | `/reports` | List + metrics CSV export | Partial |
 | `/alerts` | Alert rules and recent alerts | Stub |
-| `/ai/ask-metrics` | NL question over allowlisted metric tools | Stub |
-| `/ai/weekly-summary` | Period comparison summary | Stub |
-| `/ai/metric-story` | **Metric Story** differentiator | Stub |
+| `/ai/ask-metrics` | NL question over allowlisted metric tools | Live (M3) |
+| `/ai/weekly-summary` | Period comparison summary | Live (M3) |
+| `/ai/metric-story` | **Metric Story** differentiator | Live (M3) |
 
 Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every business endpoint. Mutations require admin or analyst.
 
@@ -78,10 +78,10 @@ Rules:
 - [x] CSV mapping/preview reports invalid rows before import.
 - [x] Backend KPI calculations match seeded expected values.
 - [x] Each KPI shows formula, source fields, and date range.
-- [ ] AI answers use retrieved metrics and period; insufficient data is stated.
+- [x] AI answers use retrieved metrics and period; insufficient data is stated.
 - [ ] Mobile offline cache of latest dashboard is read-only and shows last-updated time.
 - [x] Demo login works against the same backend (web wired; mobile shell pending).
-- [x] No paid API required; Ollama or DemoAIProvider stubs present.
+- [x] No paid API required; DemoAIProvider default + optional Ollama adapter.
 - [x] Unimplemented UI is marked Coming Soon and disabled.
 
 ## Seed targets (Milestone 1 — done)
@@ -105,24 +105,34 @@ Rules:
 7. [x] Org-scoped auth on mutations (viewer read-only)
 8. [x] README demo steps
 
-### Milestone 3 — Vertical slice + AI differentiator
+### Milestone 3 — AI differentiator (done)
 
-5. Charts (trend, category, top products/customers, funnel) on web
-7. Dashboard layout customization (reorder/hide)
-8. Real AI ask-metrics / weekly-summary / **Metric Story** with allowlisted tools (DemoAI + optional Ollama)
+1. [x] `AIProvider` + `DemoAIProvider` + optional Ollama adapter
+2. [x] Allowlisted metric tools (`get_metric`, `compare_periods`, `dimension_breakdown`)
+3. [x] Ask-metrics: NL → retrieved metric + date range; facts vs hypotheses; insufficient data
+4. [x] Weekly/period summary with comparisons
+5. [x] **Metric Story** with claim links; no fabricated figures; read-only
+6. [x] Insights web UI (ask / weekly / story)
+7. [x] Tests: retrieved metrics, insufficient-data, auth, no mutation
+
+Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customization.
 
 ### Milestone 4 — Polish
 
-9. Saved reports / saved filters UX
-10. Alert rules and in-app threshold/anomaly alerts
-11. Mobile: date range, saved reports, NL question, share sheet, offline cache
-12. Demo reset endpoint/UI
-13. Optional future connectors to other portfolio products
-14. iOS native UI (KMP shared already planned)
-15. API/E2E tests, lint/format/type CI gates
+8. Charts (trend, category, top products/customers, funnel) on web
+9. Dashboard layout customization (reorder/hide)
+10. Saved reports / saved filters UX
+11. Alert rules and in-app threshold/anomaly alerts
+12. Mobile: date range, saved reports, NL question, share sheet, offline cache
+13. Demo reset endpoint/UI
+14. Optional future connectors to other portfolio products
+15. iOS native UI (KMP shared already planned)
+16. API/E2E tests, lint/format/type CI gates
 
 ## Assumptions
 
 - PostgreSQL via Docker Compose is the only infra dependency for local demo.
 - Port defaults: Postgres `5437`, API `8005`, web `3005` (avoid clashes with sibling products).
 - Milestone 2 does not require mobile offline run or paid services.
+- Milestone 3 AI demos use `AI_PROVIDER=demo` by default; Ollama is optional and falls back to demo.
+- Seed data is monthly; weekly summary compares equal-length periods (default latest vs prior month).

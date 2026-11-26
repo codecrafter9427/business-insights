@@ -109,6 +109,15 @@ export type ImportJob = {
   column_map: Record<string, string> | null;
 };
 
+export type AISource = { type: string; id: string; label: string };
+
+export type AIResponse = {
+  result: Record<string, unknown>;
+  explanation: string;
+  sources: AISource[];
+  requires_confirmation: boolean;
+};
+
 export const api = {
   listDatasets: () =>
     apiFetch<{ items: Dataset[]; total: number }>("/api/v1/datasets"),
@@ -177,6 +186,21 @@ export const api = {
       status: string;
       summary: Record<string, unknown>;
     }>(`/api/v1/imports/${jobId}/commit`, { method: "POST" }),
+  askMetrics: (input: string, options: Record<string, unknown> = {}) =>
+    apiFetch<AIResponse>("/api/v1/ai/ask-metrics", {
+      method: "POST",
+      body: JSON.stringify({ input, context_ids: [], options }),
+    }),
+  weeklySummary: (input = "Weekly summary", options: Record<string, unknown> = {}) =>
+    apiFetch<AIResponse>("/api/v1/ai/weekly-summary", {
+      method: "POST",
+      body: JSON.stringify({ input, context_ids: [], options }),
+    }),
+  metricStory: (input: string, options: Record<string, unknown> = {}) =>
+    apiFetch<AIResponse>("/api/v1/ai/metric-story", {
+      method: "POST",
+      body: JSON.stringify({ input, context_ids: [], options }),
+    }),
 };
 
 export async function downloadWithAuth(url: string, filename: string) {
