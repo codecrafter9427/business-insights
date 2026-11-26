@@ -17,9 +17,8 @@ Run (from backend/ with venv active):
 
 from __future__ import annotations
 
-import calendar
 import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import delete
@@ -46,6 +45,12 @@ from app.models import (
     User,
     UserRole,
 )
+from app.services.seed_math import (
+    DATASET_SPECS,
+    SEED_MONTHS,
+    expected_kpis_for_month_index,
+    month_end,
+)
 
 # Stable demo IDs for docs/tests
 ORG_ID = uuid.UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
@@ -54,25 +59,6 @@ ADMIN_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 ANALYST_ID = uuid.UUID("22222222-2222-4222-8222-222222222222")
 VIEWER_ID = uuid.UUID("33333333-3333-4333-8333-333333333333")
 OTHER_ADMIN_ID = uuid.UUID("44444444-4444-4444-8444-444444444444")
-
-
-def _month_starts(end: date, months: int = 12) -> list[date]:
-    """Return first-of-month dates ending at `end`'s month, oldest first."""
-    year, month = end.year, end.month
-    out: list[date] = []
-    for _ in range(months):
-        out.append(date(year, month, 1))
-        month -= 1
-        if month == 0:
-            month = 12
-            year -= 1
-    out.reverse()
-    return out
-
-
-def _month_end(d: date) -> date:
-    last = calendar.monthrange(d.year, d.month)[1]
-    return date(d.year, d.month, last)
 
 
 def _clear_org(db, org_id: uuid.UUID) -> None:
@@ -102,7 +88,7 @@ def _clear_org(db, org_id: uuid.UUID) -> None:
 
 def seed() -> None:
     settings = get_settings()
-    months = _month_starts(date(2026, 10, 1), 12)
+    months = list(SEED_MONTHS)
     password_hash = hash_password(settings.demo_user_password)
 
     with SessionLocal() as db:
@@ -178,59 +164,7 @@ def seed() -> None:
         db.add(source)
         db.flush()
 
-        dataset_specs = [
-            {
-                "name": "Sales Orders",
-                "description": "Monthly fictional order revenue and units by channel.",
-                "schema_fields": ["period", "channel", "revenue", "units", "cogs"],
-                "channels": ["web", "retail", "partner"],
-                "builder": lambda i, ch: {
-                    "revenue": round(42000 + i * 1800 + {"web": 9000, "retail": 5000, "partner": 2500}[ch], 2),
-                    "units": 320 + i * 12 + {"web": 40, "retail": 25, "partner": 10}[ch],
-                    "cogs": round(18000 + i * 700 + {"web": 3500, "retail": 2200, "partner": 1100}[ch], 2),
-                },
-            },
-            {
-                "name": "Operating Expenses",
-                "description": "Monthly fictional opex by category.",
-                "schema_fields": ["period", "category", "amount"],
-                "channels": ["payroll", "marketing", "facilities", "software"],
-                "builder": lambda i, ch: {
-                    "amount": round(8000 + i * 220 + {"payroll": 18000, "marketing": 4500, "facilities": 3200, "software": 1400}[ch], 2),
-                },
-            },
-            {
-                "name": "Inventory Valuation",
-                "description": "Month-end fictional on-hand inventory value.",
-                "schema_fields": ["period", "warehouse", "on_hand_value", "sku_count"],
-                "channels": ["east", "west"],
-                "builder": lambda i, ch: {
-                    "on_hand_value": round(125000 + i * 1500 + (5000 if ch == "east" else 3200), 2),
-                    "sku_count": 180 + i + (12 if ch == "east" else 8),
-                },
-            },
-            {
-                "name": "Invoices AR/AP",
-                "description": "Monthly fictional receivables and payables balances.",
-                "schema_fields": ["period", "bucket", "receivables", "payables"],
-                "channels": ["total"],
-                "builder": lambda i, ch: {
-                    "receivables": round(38000 + i * 900 - (i % 3) * 1200, 2),
-                    "payables": round(22000 + i * 400 + (i % 4) * 800, 2),
-                },
-            },
-            {
-                "name": "Service Jobs",
-                "description": "Monthly fictional field-service completion counts.",
-                "schema_fields": ["period", "region", "completed", "opened", "cancelled"],
-                "channels": ["north", "south"],
-                "builder": lambda i, ch: {
-                    "completed": 40 + i * 2 + (5 if ch == "north" else 3),
-                    "opened": 48 + i * 2 + (6 if ch == "north" else 4),
-                    "cancelled": 2 + (i % 3),
-                },
-            },
-        ]
+        dataset_specs = DATASET_SPECS
 
         datasets: list[Dataset] = []
         for spec in dataset_specs:
@@ -371,48 +305,10 @@ def seed() -> None:
         db.flush()
         metrics_by_code = {m.code: m for m in metric_defs}
 
-        # Deterministic monthly snapshots from seed formulas
+        # Deterministic monthly snapshots from shared seed_math expectations
         for i, period in enumerate(months):
-            period_end = _month_end(period)
-            revenue = Decimal("0")
-            cogs = Decimal("0")
-            expenses = Decimal("0")
-            inventory = Decimal("0")
-            completed = 0
-            opened = 0
-            receivables = Decimal("0")
-
-            # Rebuild from same builders used above
-            sales_spec = dataset_specs[0]
-            for ch in sales_spec["channels"]:
-                m = sales_spec["builder"](i, ch)
-                revenue += Decimal(str(m["revenue"]))
-                cogs += Decimal(str(m["cogs"]))
-            opex_spec = dataset_specs[1]
-            for ch in opex_spec["channels"]:
-                expenses += Decimal(str(opex_spec["builder"](i, ch)["amount"]))
-            inv_spec = dataset_specs[2]
-            for ch in inv_spec["channels"]:
-                inventory += Decimal(str(inv_spec["builder"](i, ch)["on_hand_value"]))
-            ar_spec = dataset_specs[3]
-            receivables = Decimal(str(ar_spec["builder"](i, "total")["receivables"]))
-            svc_spec = dataset_specs[4]
-            for ch in svc_spec["channels"]:
-                sm = svc_spec["builder"](i, ch)
-                completed += int(sm["completed"])
-                opened += int(sm["opened"])
-
-            margin = (revenue - cogs) / revenue if revenue else Decimal("0")
-            completion = Decimal(completed) / Decimal(opened) if opened else Decimal("0")
-
-            values = {
-                "revenue": revenue,
-                "expenses": expenses,
-                "gross_margin": margin.quantize(Decimal("0.0001")),
-                "receivables": receivables,
-                "inventory_value": inventory,
-                "service_completion_rate": completion.quantize(Decimal("0.0001")),
-            }
+            period_end = month_end(period)
+            values = expected_kpis_for_month_index(i)
             for code, value in values.items():
                 db.add(
                     MetricSnapshot(

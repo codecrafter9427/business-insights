@@ -23,7 +23,7 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 | Organization | Tenant root; all records organization-scoped |
 | User | Demo login users with roles |
 | Dataset | Named collection of imported/seeded rows |
-| DatasetRow | Monthly fact rows (seed / future imports) |
+| DatasetRow | Monthly fact rows (seed / CSV imports) |
 | DataSource | Source metadata (CSV, seed, future connector) |
 | ImportJob | Upload/import run status and summary |
 | ImportMapping | Column mapping for CSV imports |
@@ -37,22 +37,22 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 
 ## API groups (`/api/v1`)
 
-| Group | Intent | M1 |
+| Group | Intent | M2 |
 |-------|--------|----|
 | `/auth` | Demo login + `/me` | Live |
-| `/datasets` | Dataset list/get (org-scoped); full CRUD later | Partial |
-| `/imports` | CSV import jobs, mapping, preview | Stub |
-| `/metrics` | Computed metric values / snapshots | Stub |
-| `/metric-definitions` | KPI definitions (formula, sources, caveats) | Partial |
-| `/dashboards` | Dashboard CRUD and layout | Stub |
-| `/widgets` | Widget config under dashboards | Stub |
-| `/reports` | Saved reports + CSV export | Stub |
+| `/datasets` | List/get/patch, rows, CSV export | Live |
+| `/imports` | Upload, mapping, preview/validate, commit + invalid-row summary | Live |
+| `/metrics` | Compute KPIs by date range, drill, CSV export | Live |
+| `/metric-definitions` | KPI definitions (formula, sources, caveats) | Live |
+| `/dashboards` | Default + list with live KPI widgets | Live |
+| `/widgets` | Pointer to dashboards (layout customization later) | Partial |
+| `/reports` | List + metrics CSV export | Partial |
 | `/alerts` | Alert rules and recent alerts | Stub |
 | `/ai/ask-metrics` | NL question over allowlisted metric tools | Stub |
 | `/ai/weekly-summary` | Period comparison summary | Stub |
 | `/ai/metric-story` | **Metric Story** differentiator | Stub |
 
-Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every business endpoint.
+Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every business endpoint. Mutations require admin or analyst.
 
 AI baseline: request `{input, context_ids, options}` → response `{result, explanation, sources, requires_confirmation}`.
 
@@ -75,9 +75,9 @@ Rules:
 
 ## Acceptance criteria (target MVP)
 
-- [ ] CSV mapping/preview reports invalid rows before import.
-- [ ] Backend KPI calculations match seeded expected values.
-- [ ] Each KPI shows formula, source fields, and date range.
+- [x] CSV mapping/preview reports invalid rows before import.
+- [x] Backend KPI calculations match seeded expected values.
+- [x] Each KPI shows formula, source fields, and date range.
 - [ ] AI answers use retrieved metrics and period; insufficient data is stated.
 - [ ] Mobile offline cache of latest dashboard is read-only and shows last-updated time.
 - [x] Demo login works against the same backend (web wired; mobile shell pending).
@@ -94,23 +94,26 @@ Rules:
 
 ## Milestone backlog
 
-### Milestone 2 — Core data & CRUD
+### Milestone 2 — Core data & CRUD (done)
 
-1. Full datasets / imports / metric-definitions / metrics CRUD
-2. CSV import wizard backend (upload, mapping, preview, validation, summary)
-3. Deterministic KPI calculation engine + unit tests vs seed snapshots
-4. Expand org-scoped authorization to all mutation endpoints
+1. [x] Datasets list/detail/rows + CSV export
+2. [x] CSV import wizard backend + web (upload, mapping, preview, validation, summary)
+3. [x] Deterministic KPI calculation engine + unit tests vs seed expectations
+4. [x] Metric definitions exposed (formula/source/caveats) via API + web
+5. [x] Executive dashboard with date range + KPI cards
+6. [x] Basic drill from KPI to underlying rows
+7. [x] Org-scoped auth on mutations (viewer read-only)
+8. [x] README demo steps
 
 ### Milestone 3 — Vertical slice + AI differentiator
 
 5. Charts (trend, category, top products/customers, funnel) on web
-6. Drill from KPI/chart to underlying rows
 7. Dashboard layout customization (reorder/hide)
 8. Real AI ask-metrics / weekly-summary / **Metric Story** with allowlisted tools (DemoAI + optional Ollama)
 
 ### Milestone 4 — Polish
 
-9. Saved reports / saved filters + CSV export UX
+9. Saved reports / saved filters UX
 10. Alert rules and in-app threshold/anomaly alerts
 11. Mobile: date range, saved reports, NL question, share sheet, offline cache
 12. Demo reset endpoint/UI
@@ -122,4 +125,4 @@ Rules:
 
 - PostgreSQL via Docker Compose is the only infra dependency for local demo.
 - Port defaults: Postgres `5437`, API `8005`, web `3005` (avoid clashes with sibling products).
-- Milestone 1 does not require mobile run or paid services.
+- Milestone 2 does not require mobile offline run or paid services.

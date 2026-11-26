@@ -1,16 +1,28 @@
-"""Metrics API — Milestone 1 org-scoped definitions; KPI engine is Milestone 2+."""
+"""Metrics + metric-definitions API — compute, drill, export (Milestone 2)."""
 
 from __future__ import annotations
+
+import csv
+import io
+import uuid
+from datetime import date
 
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from fastapi import APIRouter, Query
+from fastapi.responses import StreamingResponse
 
 from app.core.deps import CurrentPrincipal, DbSession
 from app.core.errors import AppError
 from app.models import MetricDefinition
-from app.schemas.common import ComingSoonResponse
+from app.services.kpi_engine import (
+    METRIC_SOURCES,
+    compute_all_kpis,
+    compute_kpi,
+    drill_rows,
+)
+from app.services.seed_math import SEED_MONTHS, month_end
 
 router = APIRouter()
 definitions_router = APIRouter()
@@ -37,11 +49,198 @@ class MetricDefinitionListResponse(BaseModel):
     total: int
 
 
-@router.get("", response_model=ComingSoonResponse)
-def list_metric_values() -> ComingSoonResponse:
-    return ComingSoonResponse(
-        message="Computed metric values are Coming Soon (Milestone 2).",
-        group="metrics",
+class MetricValueOut(BaseModel):
+    code: str
+    name: str
+    value: float
+    unit: str
+    formula: str
+    source_fields: list
+    caveats: str | None
+    period_start: str
+    period_end: str
+    row_count: int
+    metric_definition_id: str
+
+
+class MetricsComputeResponse(BaseModel):
+    period_start: str
+    period_end: str
+    items: list[MetricValueOut]
+
+
+class DrillRowOut(BaseModel):
+    id: str
+    period_date: str
+    dimension_key: str
+    dimensions: dict
+    measures: dict
+
+
+class DrillResponse(BaseModel):
+    metric_code: str
+    dataset_name: str | None
+    period_start: str
+    period_end: str
+    items: list[DrillRowOut]
+    page: int
+    page_size: int
+    total: int
+
+
+def _def_out(m: MetricDefinition) -> MetricDefinitionOut:
+    return MetricDefinitionOut(
+        id=str(m.id),
+        organization_id=str(m.organization_id),
+        code=m.code,
+        name=m.name,
+        description=m.description,
+        formula=m.formula,
+        source_fields=list(m.source_fields or []),
+        unit=m.unit,
+        caveats=m.caveats,
+        refresh_cadence=m.refresh_cadence,
+        is_active=m.is_active,
+    )
+
+
+def _default_range() -> tuple[date, date]:
+    start = SEED_MONTHS[0]
+    end = month_end(SEED_MONTHS[-1])
+    return start, end
+
+
+def _parse_range(
+    start_date: date | None,
+    end_date: date | None,
+) -> tuple[date, date]:
+    default_start, default_end = _default_range()
+    start = start_date or default_start
+    end = end_date or default_end
+    if end < start:
+        raise AppError(400, "invalid_range", "end_date must be on or after start_date")
+    return start, end
+
+
+def _value_out(result) -> MetricValueOut:
+    return MetricValueOut(
+        code=result.code,
+        name=result.name,
+        value=float(result.value),
+        unit=result.unit,
+        formula=result.formula,
+        source_fields=list(result.source_fields),
+        caveats=result.caveats,
+        period_start=result.period_start.isoformat(),
+        period_end=result.period_end.isoformat(),
+        row_count=result.row_count,
+        metric_definition_id=result.metric_definition_id,
+    )
+
+
+@router.get("", response_model=MetricsComputeResponse)
+def list_metric_values(
+    db: DbSession,
+    principal: CurrentPrincipal,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    codes: str | None = Query(
+        None, description="Comma-separated metric codes; default all"
+    ),
+) -> MetricsComputeResponse:
+    start, end = _parse_range(start_date, end_date)
+    code_list = (
+        [c.strip() for c in codes.split(",") if c.strip()]
+        if codes
+        else list(METRIC_SOURCES.keys())
+    )
+    items: list[MetricValueOut] = []
+    for code in code_list:
+        result = compute_kpi(db, principal.organization_id, code, start, end)
+        if result is not None:
+            items.append(_value_out(result))
+    return MetricsComputeResponse(
+        period_start=start.isoformat(),
+        period_end=end.isoformat(),
+        items=items,
+    )
+
+
+@router.get("/export.csv")
+def export_metrics_csv(
+    db: DbSession,
+    principal: CurrentPrincipal,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> StreamingResponse:
+    start, end = _parse_range(start_date, end_date)
+    results = compute_all_kpis(db, principal.organization_id, start, end)
+    buf = io.StringIO()
+    writer = csv.DictWriter(
+        buf,
+        fieldnames=[
+            "code",
+            "name",
+            "value",
+            "unit",
+            "formula",
+            "period_start",
+            "period_end",
+            "caveats",
+        ],
+    )
+    writer.writeheader()
+    for r in results:
+        writer.writerow(
+            {
+                "code": r.code,
+                "name": r.name,
+                "value": str(r.value),
+                "unit": r.unit,
+                "formula": r.formula,
+                "period_start": r.period_start.isoformat(),
+                "period_end": r.period_end.isoformat(),
+                "caveats": r.caveats or "",
+            }
+        )
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="metrics.csv"'},
+    )
+
+
+@router.get("/{code}/drill", response_model=DrillResponse)
+def drill_metric(
+    code: str,
+    db: DbSession,
+    principal: CurrentPrincipal,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+) -> DrillResponse:
+    if code not in METRIC_SOURCES:
+        raise AppError(404, "not_found", "Metric not found")
+    start, end = _parse_range(start_date, end_date)
+    items, total, dataset_name = drill_rows(
+        db,
+        principal.organization_id,
+        code,
+        start,
+        end,
+        page=page,
+        page_size=page_size,
+    )
+    return DrillResponse(
+        metric_code=code,
+        dataset_name=dataset_name,
+        period_start=start.isoformat(),
+        period_end=end.isoformat(),
+        items=[DrillRowOut(**row) for row in items],
+        page=page,
+        page_size=page_size,
+        total=total,
     )
 
 
@@ -65,22 +264,7 @@ def list_metric_definitions(
     start = (page - 1) * page_size
     page_rows = rows[start : start + page_size]
     return MetricDefinitionListResponse(
-        items=[
-            MetricDefinitionOut(
-                id=str(m.id),
-                organization_id=str(m.organization_id),
-                code=m.code,
-                name=m.name,
-                description=m.description,
-                formula=m.formula,
-                source_fields=list(m.source_fields or []),
-                unit=m.unit,
-                caveats=m.caveats,
-                refresh_cadence=m.refresh_cadence,
-                is_active=m.is_active,
-            )
-            for m in page_rows
-        ],
+        items=[_def_out(m) for m in page_rows],
         page=page,
         page_size=page_size,
         total=total,
@@ -93,19 +277,18 @@ def get_metric_definition(
     db: DbSession,
     principal: CurrentPrincipal,
 ) -> MetricDefinitionOut:
-    metric = db.get(MetricDefinition, metric_id)
+    try:
+        mid = uuid.UUID(metric_id)
+    except ValueError:
+        # allow lookup by code
+        metric = db.scalar(
+            select(MetricDefinition).where(
+                MetricDefinition.organization_id == principal.organization_id,
+                MetricDefinition.code == metric_id,
+            )
+        )
+    else:
+        metric = db.get(MetricDefinition, mid)
     if metric is None or metric.organization_id != principal.organization_id:
         raise AppError(404, "not_found", "Metric definition not found")
-    return MetricDefinitionOut(
-        id=str(metric.id),
-        organization_id=str(metric.organization_id),
-        code=metric.code,
-        name=metric.name,
-        description=metric.description,
-        formula=metric.formula,
-        source_fields=list(metric.source_fields or []),
-        unit=metric.unit,
-        caveats=metric.caveats,
-        refresh_cadence=metric.refresh_cadence,
-        is_active=metric.is_active,
-    )
+    return _def_out(metric)

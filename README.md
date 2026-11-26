@@ -2,7 +2,7 @@
 
 Trustworthy small-business reporting across sales, expenses, inventory, invoices, and service operations—without enterprise BI complexity.
 
-**Status:** Milestone 1 complete (env, Postgres, models/migrations, demo auth, seed, health + auth/tenant smoke tests). CSV import wizard, KPI charts, and Metric Story AI are **Coming Soon**.
+**Status:** Milestone 2 complete (datasets/import wizard, metric definitions, deterministic KPI engine + executive dashboard, drill-to-rows, CSV export, org-scoped auth). Metric Story AI and chart polish are **Coming Soon** (M3).
 
 ## Purpose
 
@@ -26,7 +26,7 @@ Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets,
 - Docker Desktop (PostgreSQL via Compose)
 - Python 3.11+
 - Node.js 20+
-- Android Studio / JDK 17 (for mobile; optional for M1)
+- Android Studio / JDK 17 (for mobile; optional for M2)
 - Optional: [Ollama](https://ollama.com) with a local open model
 
 ### 1. Environment
@@ -72,7 +72,7 @@ npm run dev
 
 Open `http://localhost:3005`. Use demo credentials below against the running API.
 
-### 5. Mobile (Android) — optional for M1
+### 5. Mobile (Android) — optional for M2
 
 ```bash
 cd mobile
@@ -92,11 +92,33 @@ All users belong to org **Northwind Insights Demo**. A second org (**Acme Analyt
 
 Auth is **demo login only**—HMAC bearer tokens + PBKDF2 password hashes. Not production security.
 
-## Seed contents (Milestone 1)
+**Roles:** Admin/Analyst can import and mutate; Viewer is read-only (dashboard/datasets/metrics).
 
-- 12 months of fictional monthly time-series rows
+## Milestone 2 demo steps
+
+1. Start Postgres, migrate, seed, and run API on port **8005**; run web on **3005**.
+2. Sign in as `demo@insights.example.com` / `demo`.
+3. **Dashboard** — set date range (default covers seeded Nov 2025–Oct 2026). Confirm six KPI cards (revenue, expenses, gross margin, receivables, inventory value, service completion) with formula, sources, and caveats.
+4. Click **Drill** on Revenue to see underlying Sales Orders rows; **Export CSV** for metric values.
+5. **Datasets** — open Sales Orders, browse rows, export CSV.
+6. **Metrics** — inspect each definition’s formula / source fields / caveats.
+7. **Imports** — upload a small CSV into Sales Orders (columns like `period,channel,revenue,units,cogs`). Map columns, preview (invalid rows listed), commit, and check the import summary.
+8. Sign in as `viewer@insights.example.com` — dashboard works; import is blocked.
+
+Sample CSV for import (one valid month + one bad row):
+
+```csv
+period,channel,revenue,units,cogs
+2026-11-01,web,55000,400,22000
+2026-11-01,retail,48000,350,19000
+bad-date,web,100,1,50
+```
+
+## Seed contents
+
+- 12 months of fictional monthly time-series rows (Nov 2025–Oct 2026)
 - 5 datasets: Sales Orders, Operating Expenses, Inventory Valuation, Invoices AR/AP, Service Jobs
-- 6 metric definitions: revenue, expenses, gross_margin, receivables, inventory_value, service_completion_rate
+- 6 metric definitions with formulas/caveats
 - Executive dashboard widgets, one saved report, one alert rule, audit event
 
 ## Tests
@@ -107,7 +129,7 @@ cd backend
 pytest -q
 ```
 
-Smoke coverage: `/health`, demo login (admin + analyst), `/auth/me`, org-scoped dataset list, cross-tenant 404.
+Coverage includes: `/health`, demo login + roles, org-scoped datasets, KPI engine vs seed expectations, dashboard KPIs, CSV import preview (invalid rows), drill, CSV export, viewer forbidden on import.
 
 ## AI setup
 
@@ -116,33 +138,37 @@ Smoke coverage: `/health`, demo login (admin + analyst), `/auth/me`, org-scoped 
 - `OllamaAIProvider` is a stub adapter for a locally downloaded open model.
 - No paid LLM, OCR, analytics, or hosted SaaS is required.
 - AI may explain and summarize metrics; it must **not** mutate financial/business records.
-- KPI aggregation remains deterministic code (engine arrives in Milestone 2).
+- KPI aggregation is deterministic backend code (`app/services/kpi_engine.py`).
 
 ## Milestones
 
-1. **Foundation (done):** `.env.example`, Compose Postgres, SQLAlchemy models, Alembic, demo auth (≥2 roles) + org scoping, seed (12 months / 5 datasets / 6 metrics), `/health`, auth/tenant smoke tests, README.
-2. **Core data & CRUD:** datasets/imports/metrics APIs, deterministic KPI calculation engine + unit tests, CSV import pipeline (upload → map → preview → validate → summary).
-3. **Vertical slice:** web KPI cards + charts from seed, drill-to-rows, dashboard layout customization, Metric Story + ask-metrics / weekly-summary via DemoAI/Ollama.
-4. **Polish:** alerts UX, mobile offline cache + share, demo reset, E2E/demo recording, lint/type CI gates, documented limitations.
+1. **Foundation (done):** env, Compose Postgres, models/migrations, demo auth, seed, health + auth/tenant smoke tests.
+2. **Core data & CRUD (done):** datasets/rows/export, CSV import wizard, metric definitions, deterministic KPI engine + unit tests, executive dashboard + drill, org-scoped mutation roles.
+3. **Vertical slice + AI:** charts, layout customization, Metric Story / ask-metrics / weekly-summary via DemoAI/Ollama.
+4. **Polish:** alerts UX, mobile offline cache + share, demo reset, E2E/CI gates.
 
-## Known limitations / backlog (M2–M4)
+## Known limitations / backlog (M3–M4)
 
-- No CSV import wizard UI yet (seed import job/mapping rows only).
-- No live KPI calculation engine or chart widgets on web (definitions + snapshots seeded).
 - Metric Story / ask-metrics / weekly-summary remain stubs.
+- Chart widgets and dashboard layout customization not polished.
+- Saved reports UI is minimal (CSV export available).
 - Demo auth is prototype-grade; no hosted IdP.
-- Mobile is Android-first shell; offline cache and NL question are backlog.
+- Mobile offline cache and NL question are backlog.
 - No connectors to Inventory, CRM, Field Service, or Invoice AI.
 - See [MVP_SPEC.md](./MVP_SPEC.md) for full backlog.
 
-## API surface
+## API surface (Milestone 2)
 
-| Group | M1 status |
-|-------|-----------|
+| Group | Status |
+|-------|--------|
 | `/health` | Live |
 | `/api/v1/auth/demo-login`, `/auth/me` | Live (demo) |
-| `/api/v1/datasets` | Org-scoped list/get |
-| `/api/v1/metric-definitions` | Org-scoped list/get |
-| `/api/v1/metrics`, `/imports`, `/dashboards`, `/widgets`, `/reports`, `/alerts`, `/ai/*` | Coming Soon stubs |
+| `/api/v1/datasets` | List/get/patch, rows, CSV export |
+| `/api/v1/imports` | Upload → mapping → preview → commit |
+| `/api/v1/metric-definitions` | List/get (formula, sources, caveats) |
+| `/api/v1/metrics` | Compute by date range, drill, CSV export |
+| `/api/v1/dashboards` | List/get/default with live KPI widgets |
+| `/api/v1/reports` | List + metrics CSV export |
+| `/api/v1/alerts`, `/api/v1/ai/*` | Coming Soon stubs |
 
 See [MVP_SPEC.md](./MVP_SPEC.md) for roles, entities, and acceptance criteria.

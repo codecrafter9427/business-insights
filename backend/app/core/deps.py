@@ -1,10 +1,10 @@
-"""FastAPI dependencies — DB session, current user, org scope."""
+"""FastAPI dependencies — DB session, current user, org scope, roles."""
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Generator
-from typing import Annotated
+from typing import Annotated, Callable
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,10 +13,9 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.core.errors import AppError
 from app.core.security import AuthPrincipal, decode_access_token
-from app.models import User
+from app.models import User, UserRole
 
 bearer_scheme = HTTPBearer(auto_error=False)
-
 
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
@@ -63,3 +62,24 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 def require_same_org(entity_org_id: uuid.UUID, principal: AuthPrincipal) -> None:
     if entity_org_id != principal.organization_id:
         raise AppError(404, "not_found", "Resource not found")
+
+
+def require_roles(*roles: str) -> Callable[[CurrentPrincipal], AuthPrincipal]:
+    allowed = set(roles)
+
+    def _checker(principal: CurrentPrincipal) -> AuthPrincipal:
+        if principal.role not in allowed:
+            raise AppError(
+                403,
+                "forbidden",
+                f"Role '{principal.role}' cannot perform this action",
+            )
+        return principal
+
+    return _checker
+
+
+RequireMutator = Annotated[
+    AuthPrincipal,
+    Depends(require_roles(UserRole.ADMIN.value, UserRole.ANALYST.value)),
+]

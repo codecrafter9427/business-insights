@@ -22,15 +22,6 @@ export default function LoginPage() {
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
-      // Offline / API-down fallback for scaffold demos
-      if (email === "demo@insights.example.com" && password === "demo") {
-        saveDemoSession("local-demo-token", {
-          email,
-          role: "admin",
-          organization: "Demo Insights Org",
-        });
-        router.push("/dashboard");
-      }
     } finally {
       setLoading(false);
     }

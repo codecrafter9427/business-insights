@@ -1,4 +1,4 @@
-"""FastAPI entrypoint — Business Insights Milestone 1."""
+"""FastAPI entrypoint — Business Insights Milestone 2."""
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,10 +12,10 @@ settings = get_settings()
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0-m1",
+    version="0.2.0-m2",
     description=(
-        "Business Insights API — Milestone 1 (auth, seed, org-scoped datasets). "
-        "CSV import wizard, KPI charts, and Metric Story AI are Coming Soon."
+        "Business Insights API — Milestone 2 (datasets, CSV import wizard, "
+        "deterministic KPIs, executive dashboard). Metric Story AI is Coming Soon."
     ),
 )
 
@@ -32,7 +32,7 @@ app.add_exception_handler(HTTPException, http_exception_handler)
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])
 def health() -> HealthResponse:
-    return HealthResponse(version="0.1.0-m1")
+    return HealthResponse(version="0.2.0-m2")
 
 
 app.include_router(api_router, prefix=settings.api_v1_prefix)

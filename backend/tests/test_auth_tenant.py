@@ -68,9 +68,10 @@ def test_datasets_scoped_to_org(client) -> None:
     )
     assert res.status_code == 200
     body = res.json()
-    assert body["total"] == 1
-    assert body["items"][0]["name"] == "Sales Orders"
-    assert body["items"][0]["id"] == str(DATASET_A)
+    assert body["total"] == 5
+    names = {item["name"] for item in body["items"]}
+    assert "Sales Orders" in names
+    assert any(item["id"] == str(DATASET_A) for item in body["items"])
     # Foreign tenant dataset must not leak
     assert all(item["id"] != str(DATASET_B) for item in body["items"])
 

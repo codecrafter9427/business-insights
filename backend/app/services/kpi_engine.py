@@ -1,0 +1,231 @@
+"""Deterministic KPI calculation from dataset rows."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Dataset, DatasetRow, MetricDefinition
+
+# Metric code → (dataset name, aggregation strategy)
+METRIC_SOURCES: dict[str, dict[str, Any]] = {
+    "revenue": {
+        "dataset": "Sales Orders",
+        "mode": "sum",
+        "field": "revenue",
+        "drill_fields": ["revenue", "units", "cogs"],
+    },
+    "expenses": {
+        "dataset": "Operating Expenses",
+        "mode": "sum",
+        "field": "amount",
+        "drill_fields": ["amount"],
+    },
+    "gross_margin": {
+        "dataset": "Sales Orders",
+        "mode": "margin",
+        "num_field": "revenue",
+        "cost_field": "cogs",
+        "drill_fields": ["revenue", "cogs"],
+    },
+    "receivables": {
+        "dataset": "Invoices AR/AP",
+        "mode": "last_sum",
+        "field": "receivables",
+        "drill_fields": ["receivables", "payables"],
+    },
+    "inventory_value": {
+        "dataset": "Inventory Valuation",
+        "mode": "last_sum",
+        "field": "on_hand_value",
+        "drill_fields": ["on_hand_value", "sku_count"],
+    },
+    "service_completion_rate": {
+        "dataset": "Service Jobs",
+        "mode": "ratio",
+        "num_field": "completed",
+        "den_field": "opened",
+        "drill_fields": ["completed", "opened", "cancelled"],
+    },
+}
+
+
+@dataclass(frozen=True)
+class MetricResult:
+    code: str
+    name: str
+    value: Decimal
+    unit: str
+    formula: str
+    source_fields: list[Any]
+    caveats: str | None
+    period_start: date
+    period_end: date
+    row_count: int
+    metric_definition_id: str
+
+
+def _to_decimal(raw: Any) -> Decimal:
+    if raw is None:
+        return Decimal("0")
+    return Decimal(str(raw))
+
+
+def _quantize(code: str, value: Decimal) -> Decimal:
+    if code in {"gross_margin", "service_completion_rate"}:
+        return value.quantize(Decimal("0.0001"))
+    return value.quantize(Decimal("0.01"))
+
+
+def _load_rows(
+    db: Session,
+    organization_id: uuid.UUID,
+    dataset_name: str,
+    start: date,
+    end: date,
+) -> list[DatasetRow]:
+    dataset = db.scalar(
+        select(Dataset).where(
+            Dataset.organization_id == organization_id,
+            Dataset.name == dataset_name,
+            Dataset.is_archived.is_(False),
+        )
+    )
+    if dataset is None:
+        return []
+    return list(
+        db.scalars(
+            select(DatasetRow)
+            .where(
+                DatasetRow.organization_id == organization_id,
+                DatasetRow.dataset_id == dataset.id,
+                DatasetRow.period_date >= start,
+                DatasetRow.period_date <= end,
+            )
+            .order_by(DatasetRow.period_date, DatasetRow.dimension_key)
+        ).all()
+    )
+
+
+def compute_metric_value(rows: list[DatasetRow], code: str) -> tuple[Decimal, int]:
+    """Pure computation from in-memory rows (testable without DB)."""
+    if not rows:
+        return Decimal("0"), 0
+
+    meta = METRIC_SOURCES[code]
+    mode = meta["mode"]
+
+    if mode == "sum":
+        total = sum((_to_decimal(r.measures.get(meta["field"])) for r in rows), Decimal("0"))
+        return _quantize(code, total), len(rows)
+
+    if mode == "last_sum":
+        last_period = max(r.period_date for r in rows)
+        subset = [r for r in rows if r.period_date == last_period]
+        total = sum((_to_decimal(r.measures.get(meta["field"])) for r in subset), Decimal("0"))
+        return _quantize(code, total), len(subset)
+
+    if mode == "margin":
+        revenue = sum((_to_decimal(r.measures.get(meta["num_field"])) for r in rows), Decimal("0"))
+        cogs = sum((_to_decimal(r.measures.get(meta["cost_field"])) for r in rows), Decimal("0"))
+        if revenue == 0:
+            return Decimal("0.0000"), len(rows)
+        return _quantize(code, (revenue - cogs) / revenue), len(rows)
+
+    if mode == "ratio":
+        num = sum((_to_decimal(r.measures.get(meta["num_field"])) for r in rows), Decimal("0"))
+        den = sum((_to_decimal(r.measures.get(meta["den_field"])) for r in rows), Decimal("0"))
+        if den == 0:
+            return Decimal("0.0000"), len(rows)
+        return _quantize(code, num / den), len(rows)
+
+    raise ValueError(f"Unknown aggregation mode for {code}")
+
+
+def compute_kpi(
+    db: Session,
+    organization_id: uuid.UUID,
+    code: str,
+    start: date,
+    end: date,
+) -> MetricResult | None:
+    definition = db.scalar(
+        select(MetricDefinition).where(
+            MetricDefinition.organization_id == organization_id,
+            MetricDefinition.code == code,
+            MetricDefinition.is_active.is_(True),
+        )
+    )
+    if definition is None or code not in METRIC_SOURCES:
+        return None
+
+    rows = _load_rows(db, organization_id, METRIC_SOURCES[code]["dataset"], start, end)
+    value, row_count = compute_metric_value(rows, code)
+    return MetricResult(
+        code=definition.code,
+        name=definition.name,
+        value=value,
+        unit=definition.unit,
+        formula=definition.formula,
+        source_fields=list(definition.source_fields or []),
+        caveats=definition.caveats,
+        period_start=start,
+        period_end=end,
+        row_count=row_count,
+        metric_definition_id=str(definition.id),
+    )
+
+
+def compute_all_kpis(
+    db: Session,
+    organization_id: uuid.UUID,
+    start: date,
+    end: date,
+) -> list[MetricResult]:
+    results: list[MetricResult] = []
+    for code in METRIC_SOURCES:
+        result = compute_kpi(db, organization_id, code, start, end)
+        if result is not None:
+            results.append(result)
+    return results
+
+
+def drill_rows(
+    db: Session,
+    organization_id: uuid.UUID,
+    code: str,
+    start: date,
+    end: date,
+    *,
+    page: int = 1,
+    page_size: int = 50,
+) -> tuple[list[dict[str, Any]], int, str | None]:
+    """Return underlying dataset rows for a KPI, paginated."""
+    if code not in METRIC_SOURCES:
+        return [], 0, None
+    meta = METRIC_SOURCES[code]
+    rows = _load_rows(db, organization_id, meta["dataset"], start, end)
+    if meta["mode"] == "last_sum" and rows:
+        last_period = max(r.period_date for r in rows)
+        rows = [r for r in rows if r.period_date == last_period]
+
+    total = len(rows)
+    start_idx = (page - 1) * page_size
+    page_rows = rows[start_idx : start_idx + page_size]
+    items = [
+        {
+            "id": str(r.id),
+            "period_date": r.period_date.isoformat(),
+            "dimension_key": r.dimension_key,
+            "dimensions": r.dimensions,
+            "measures": r.measures,
+        }
+        for r in page_rows
+    ]
+    return items, total, meta["dataset"]
