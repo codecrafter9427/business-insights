@@ -1,0 +1,16 @@
+.env
+*.pyc
+__pycache__/
+.venv/
+venv/
+backend/.venv/
+web/node_modules/
+web/.next/
+web/out/
+mobile/.gradle/
+mobile/**/build/
+mobile/local.properties
+mobile/**/*.iml
+.idea/
+.DS_Store
+*.log
