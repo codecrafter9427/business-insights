@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class HealthResponse(BaseModel):
     status: str = "ok"
     service: str = "business-insights"
-    version: str = "0.4.0-m4"
+    version: str = "0.5.0-m5"
 
 
 class ComingSoonResponse(BaseModel):

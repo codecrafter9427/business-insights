@@ -1,4 +1,4 @@
-# Business Insights — Demo checklist (Milestone 4)
+# Business Insights — Demo checklist (Milestone 5)
 
 Scripted walkthrough for recording or live review. No paid APIs or BI SaaS.
 
@@ -6,6 +6,7 @@ Scripted walkthrough for recording or live review. No paid APIs or BI SaaS.
 
 - Docker Desktop running
 - Ports free: Postgres `5437`, API `8005`, web `3005`
+- Optional: Android emulator + JDK 17 for mobile Ask → breakdown → drill
 
 ## Start stack
 
@@ -27,10 +28,11 @@ npm run dev
 ```
 
 Open `http://localhost:3005` · Sign in `demo@insights.example.com` / `demo`.
+Health: `GET http://localhost:8005/health` → `0.5.0-m5`.
 
 ## Checklist
 
-### A. Dashboard polish
+### A. Dashboard polish (M4 regression)
 
 1. [ ] Open **Dashboard**. Confirm six KPI cards for Nov 2025–Oct 2026 with formula/sources/caveats.
 2. [ ] Confirm charts: **Revenue trend**, **Revenue by channel**, **Expenses by category** (if visible), **Service funnel**.
@@ -59,25 +61,30 @@ Open `http://localhost:3005` · Sign in `demo@insights.example.com` / `demo`.
 16. [ ] Or CLI: `cd backend && python -m scripts.demo_reset`
 17. [ ] Re-check dashboard KPIs match seed baseline.
 
-### E. AI (regression from M3)
+### E. AI web (M3 regression)
 
 18. [ ] **Insights** → Ask `What was our revenue last month?` — retrieved value + range.
 19. [ ] Ask `What is our EBITDA?` — insufficient data.
 20. [ ] Weekly summary + Metric Story still work.
 
-### F. Mobile (Android)
+### F. Mobile Android — NL Ask → breakdown → drill (M5)
 
-21. [ ] Sync project in Android Studio (see README § Mobile).
-22. [ ] Run API on host `8005`; start app on emulator.
+21. [ ] Sync project in Android Studio (see README § Mobile) or `gradlew.bat :androidApp:assembleDebug`.
+22. [ ] Run API on host `8005`; start app on emulator (`10.0.2.2:8005`).
 23. [ ] Sign in with demo credentials — KPI cards load from API.
-24. [ ] Change date range → Refresh — values update.
-25. [ ] Airplane mode / kill API → Refresh fails gracefully; cached read-only KPIs show **last updated** time.
-26. [ ] **Share** opens system share sheet with KPI text summary.
+24. [ ] Tap **Ask metrics** → ask `What was our revenue last month?` — answer shows verified **metric** + **period**.
+25. [ ] Tap **Open breakdown** — dimensions list for that Ask `date_range` (not home dates unless they match).
+26. [ ] Tap **View source rows** — drill page with dataset / period / measures; Next/Prev if many rows.
+27. [ ] Ask `What is our EBITDA?` — insufficient data; **no** Open breakdown CTA.
+28. [ ] Back to home → tap a KPI card → drill for the **home** date range.
+29. [ ] Airplane mode / kill API / offline session → Ask or drill shows a clear live-API error; cached KPIs still show **last updated**.
+30. [ ] Confirm Metric Story / weekly are **not** required on mobile (web-only).
 
 ### G. Quality gates
 
-27. [ ] `cd backend && pytest -q` green.
-28. [ ] `cd web && npm run typecheck` and `npm run lint` green (or documented).
+31. [ ] `cd backend && pytest -q` green.
+32. [ ] `cd web && npm run typecheck` and `npm run lint` green (or documented).
+33. [ ] Optional: `cd mobile && gradlew.bat :androidApp:assembleDebug` succeeds.
 
 ## Demo credentials
 

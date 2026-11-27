@@ -56,6 +56,8 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 | `/metrics/{code}/breakdown` | Dimension breakdown | Live (M4) |
 | `/metrics/charts/funnel` | Service funnel | Live (M4) |
 
+Mobile (M5) reuses the same `/ai/ask-metrics`, `/metrics/{code}/breakdown`, and `/metrics/{code}/drill` endpoints — no new routes.
+
 Shared conventions: UUID PKs, UTC timestamps, error shape `{error:{code,message,details}}`, pagination/search/sort on lists, organization authorization on every business endpoint. Mutations require admin or analyst.
 
 AI baseline: request `{input, context_ids, options}` → response `{result, explanation, sources, requires_confirmation}`.
@@ -91,6 +93,10 @@ Rules:
 - [x] Dashboard layout customization (reorder/hide).
 - [x] In-app threshold alerts (no paid push).
 - [x] Demo reset endpoint/script.
+- [x] Android NL ask-metrics cites retrieved metric + period; insufficient data stated.
+- [x] From a successful Ask answer, open dimension breakdown for that metric+period.
+- [x] From breakdown or KPI card, drill to underlying rows.
+- [x] Offline Ask/drill require live API with a clear error (no invented metrics).
 
 ## Seed targets (Milestone 1 — done)
 
@@ -137,6 +143,17 @@ Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customizat
 15. [ ] iOS native UI (KMP shared models ready)
 16. [x] Expanded pytest + web typecheck/lint scripts
 
+### Milestone 5 — Mobile NL Ask + drill (done)
+
+1. [x] Android `InsightsApiClient.askMetrics` / `fetchBreakdown` / `fetchDrill` against existing APIs
+2. [x] Ask Compose screen: NL question → verified metric + `date_range` + facts/hypotheses
+3. [x] Breakdown screen driven by Ask response period; drill to source rows
+4. [x] KPI card tap → drill using home date range
+5. [x] Offline token: clear errors for Ask / breakdown / drill; KPI cache unchanged
+6. [x] Docs (README / DEMO / MVP_SPEC) + health `0.5.0-m5`
+7. [ ] Metric Story / weekly summary on mobile (deferred — web-only)
+8. [ ] Mobile charts / alerts / iOS UI (deferred)
+
 ## Assumptions
 
 - PostgreSQL via Docker Compose is the only infra dependency for local demo.
@@ -144,3 +161,5 @@ Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customizat
 - Milestone 2 does not require mobile offline run or paid services.
 - Milestone 3 AI demos use `AI_PROVIDER=demo` by default; Ollama is optional and falls back to demo.
 - Seed data is monthly; weekly summary compares equal-length periods (default latest vs prior month).
+- Milestone 5 adds Android Ask + breakdown/drill only; no DB migration and no cross-product connectors.
+

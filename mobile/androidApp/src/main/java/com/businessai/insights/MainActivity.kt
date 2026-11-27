@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,9 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.businessai.insights.ui.AskMetricsScreen
+import com.businessai.insights.ui.BreakdownScreen
+import com.businessai.insights.ui.DrillScreen
 import com.businessai.insights.ui.InsightsTheme
 import java.text.DateFormat
 import java.util.Date
+
+private sealed class AppRoute {
+    data object Home : AppRoute()
+    data object Ask : AppRoute()
+    data class Breakdown(val ref: MetricPeriodRef) : AppRoute()
+    data class Drill(val ref: MetricPeriodRef) : AppRoute()
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,14 +64,58 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun InsightsAppShell() {
     var session by remember { mutableStateOf<AuthSession?>(null) }
+    var navStack by remember { mutableStateOf(listOf<AppRoute>(AppRoute.Home)) }
+    val route = navStack.lastOrNull() ?: AppRoute.Home
+
+    fun push(next: AppRoute) {
+        navStack = navStack + next
+    }
+
+    fun pop() {
+        if (navStack.size > 1) {
+            navStack = navStack.dropLast(1)
+        }
+    }
+
+    fun resetHome() {
+        navStack = listOf(AppRoute.Home)
+    }
 
     if (session == null) {
-        DemoLoginScreen(onLoggedIn = { session = it })
-    } else {
-        KpiHomeScreen(
-            session = session!!,
-            onSignOut = { session = null },
+        DemoLoginScreen(
+            onLoggedIn = {
+                session = it
+                resetHome()
+            },
         )
+    } else {
+        when (val r = route) {
+            AppRoute.Home -> KpiHomeScreen(
+                session = session!!,
+                onSignOut = {
+                    session = null
+                    resetHome()
+                },
+                onAskMetrics = { push(AppRoute.Ask) },
+                onOpenDrill = { ref -> push(AppRoute.Drill(ref)) },
+            )
+            AppRoute.Ask -> AskMetricsScreen(
+                session = session!!,
+                onBack = { pop() },
+                onOpenBreakdown = { ref -> push(AppRoute.Breakdown(ref)) },
+            )
+            is AppRoute.Breakdown -> BreakdownScreen(
+                session = session!!,
+                ref = r.ref,
+                onBack = { pop() },
+                onOpenDrill = { ref -> push(AppRoute.Drill(ref)) },
+            )
+            is AppRoute.Drill -> DrillScreen(
+                session = session!!,
+                ref = r.ref,
+                onBack = { pop() },
+            )
+        }
     }
 }
 
@@ -143,7 +198,12 @@ private fun DemoLoginScreen(onLoggedIn: (AuthSession) -> Unit) {
 }
 
 @Composable
-private fun KpiHomeScreen(session: AuthSession, onSignOut: () -> Unit) {
+private fun KpiHomeScreen(
+    session: AuthSession,
+    onSignOut: () -> Unit,
+    onAskMetrics: () -> Unit,
+    onOpenDrill: (MetricPeriodRef) -> Unit,
+) {
     val context = LocalContext.current
     val cacheStore = remember { DashboardCacheStore(context) }
     var start by remember { mutableStateOf(ApiConfig.DEFAULT_START) }
@@ -154,7 +214,7 @@ private fun KpiHomeScreen(session: AuthSession, onSignOut: () -> Unit) {
     var offline by remember { mutableStateOf(false) }
 
     fun refresh() {
-        if (session.accessToken == "offline-demo-token") {
+        if (DemoAuth.isOfflineToken(session.accessToken)) {
             offline = true
             error = "Offline session — showing cached KPIs only"
             return
@@ -219,6 +279,9 @@ private fun KpiHomeScreen(session: AuthSession, onSignOut: () -> Unit) {
             Button(onClick = { refresh() }, enabled = !loading) {
                 Text(if (loading) "Loading…" else "Refresh")
             }
+            Button(onClick = onAskMetrics) {
+                Text("Ask metrics")
+            }
             TextButton(
                 onClick = {
                     val text = buildShareText(cache)
@@ -234,6 +297,11 @@ private fun KpiHomeScreen(session: AuthSession, onSignOut: () -> Unit) {
                 Text("Share")
             }
         }
+        Text(
+            "Tap a KPI card to drill into source rows.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         cache?.let {
             val freshness = DateFormat.getDateTimeInstance().format(Date(it.fetchedAtEpochMs))
             Text(
@@ -259,7 +327,18 @@ private fun KpiHomeScreen(session: AuthSession, onSignOut: () -> Unit) {
             modifier = Modifier.weight(1f),
         ) {
             items(cache?.cards.orEmpty(), key = { it.code }) { card ->
-                KpiCardView(card)
+                KpiCardView(
+                    card = card,
+                    onClick = {
+                        onOpenDrill(
+                            MetricPeriodRef(
+                                metricCode = card.code,
+                                start = start,
+                                end = end,
+                            ),
+                        )
+                    },
+                )
             }
         }
         TextButton(onClick = onSignOut) {
@@ -269,12 +348,14 @@ private fun KpiHomeScreen(session: AuthSession, onSignOut: () -> Unit) {
 }
 
 @Composable
-private fun KpiCardView(card: KpiCard) {
+private fun KpiCardView(card: KpiCard, onClick: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(card.title, style = MaterialTheme.typography.titleMedium)
@@ -284,6 +365,11 @@ private fun KpiCardView(card: KpiCard) {
                 card.formulaHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Tap to drill",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

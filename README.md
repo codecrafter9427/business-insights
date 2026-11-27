@@ -2,7 +2,7 @@
 
 Trustworthy small-business reporting across sales, expenses, inventory, invoices, and service operations—without enterprise BI complexity.
 
-**Status:** Milestone 4 complete (charts, layout customization, in-app alerts, demo reset, Android KPI API polish, tests, DEMO.md).
+**Status:** Milestone 5 complete (Android NL ask-metrics → verified metric+period → breakdown → drill; DemoAI default; docs + health `0.5.0-m5`).
 
 ## Purpose
 
@@ -60,7 +60,7 @@ python -m scripts.seed
 uvicorn app.main:app --reload --port 8005
 ```
 
-Health check: `GET http://localhost:8005/health` → version `0.4.0-m4`.
+Health check: `GET http://localhost:8005/health` → version `0.5.0-m5`.
 
 Demo reset (re-seed):
 
@@ -104,12 +104,15 @@ cd mobile
 
 Physical device: set `ApiConfig` / client base URL to your LAN IP instead of `10.0.2.2`.
 
-#### Mobile behaviour (M4)
+#### Mobile behaviour (M5)
 
 - Demo login hits `/api/v1/auth/demo-login`; falls back to offline demo session if API is down.
-- KPI cards load from `/api/v1/metrics` with editable date range.
-- Latest dashboard is cached read-only with a **last updated** timestamp.
+- KPI cards load from `/api/v1/metrics` with editable date range; **tap a card → drill**.
+- **Ask metrics** → `POST /api/v1/ai/ask-metrics` → verified metric + period → **Open breakdown** → **View source rows** (drill).
+- Breakdown/drill dates always come from the Ask response `date_range` (or the home range when opening from a KPI card).
+- Offline token: KPI cache remains read-only; Ask / breakdown / drill show a clear live-API error (no invented figures).
 - Share uses the platform share sheet (text summary).
+- Metric Story / weekly summary remain **web-only** for M5 (not required on mobile).
 
 ## Demo credentials
 
@@ -129,21 +132,21 @@ Auth is **demo login only**—HMAC bearer tokens + PBKDF2 password hashes. Not p
 
 Default: `AI_PROVIDER=demo` — no model download. Optional Ollama falls back to demo if unreachable. **No paid LLM APIs.**
 
-See Insights page for ask-metrics, weekly summary, and Metric Story.
+Web Insights page: ask-metrics, weekly summary, and Metric Story. Android M5: ask-metrics + breakdown/drill only.
 
-## Milestone 4 demo steps
+## Milestone 5 demo steps
 
 Full scripted checklist: **[DEMO.md](./DEMO.md)**.
 
-Short path:
+Short path (mobile focus):
 
-1. Start Postgres, migrate, seed, API `:8005`, web `:3005`.
-2. Sign in as admin.
-3. **Dashboard** — presets, trend/breakdown/funnel charts, Drill, Export CSV.
-4. **Customize layout** — reorder/hide → Save.
-5. **Alerts** — evaluate firings; create/disable a threshold rule (in-app only).
-6. **Demo reset** from dashboard or `python -m scripts.demo_reset`.
-7. Optional: Android KPI refresh + offline cache + Share.
+1. Start Postgres, migrate, seed, API `:8005`.
+2. Android: sign in as demo admin.
+3. **Ask metrics** — `What was our revenue last month?` → verified metric + period.
+4. **Open breakdown** → dimension list → **View source rows** (drill).
+5. Ask `What is our EBITDA?` → insufficient data; no breakdown CTA.
+6. Tap a KPI card → drill for the home date range.
+7. Offline / offline token → Ask/drill clear error; cached KPIs still show last updated.
 
 ## Seed contents
 
@@ -169,12 +172,13 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 - Chart series/breakdown/funnel are computed server-side; web renders free SVG/CSS charts.
 - Alerts evaluate thresholds in-process; no push vendor.
 - Mobile shares the same backend; cache is local SharedPreferences.
+- Android Ask/breakdown/drill reuse existing HTTP APIs (no new endpoints, no migration).
 
-## API surface (Milestone 4)
+## API surface (Milestone 5)
 
 | Group | Status |
 |-------|--------|
-| `/health` | Live (`0.4.0-m4`) |
+| `/health` | Live (`0.5.0-m5`) |
 | `/api/v1/auth/*` | Live (demo) |
 | `/api/v1/datasets` | Live |
 | `/api/v1/imports` | Live |
@@ -192,13 +196,14 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 1. Foundation — done  
 2. Core data & CRUD — done  
 3. AI + Metric Story — done  
-4. **Polish** — done (this README / DEMO.md)
+4. Polish — done  
+5. **Mobile NL ask + breakdown/drill** — done (this README / DEMO.md)
 
 ## Known limitations / backlog
 
 - Saved reports UI remains minimal (CSV export available).
 - Demo auth is prototype-grade; no hosted IdP.
-- Mobile NL question / deep drill UI still thin vs web.
+- Metric Story / weekly summary not on mobile (web only).
 - Seed cadence is monthly; “weekly summary” compares equal-length periods.
 - No connectors to other portfolio products.
 - iOS native UI deferred (KMP shared models ready).
