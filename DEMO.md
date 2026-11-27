@@ -1,6 +1,7 @@
-# Business Insights — Demo checklist (Milestone 5)
+# Business Insights — Demo checklist (Milestone 6)
 
 Scripted walkthrough for recording or live review. No paid APIs or BI SaaS.
+Default path remains seed + CSV; connectors stay off unless you enable them.
 
 ## Prerequisites
 
@@ -28,7 +29,7 @@ npm run dev
 ```
 
 Open `http://localhost:3005` · Sign in `demo@insights.example.com` / `demo`.
-Health: `GET http://localhost:8005/health` → `0.5.0-m5`.
+Health: `GET http://localhost:8005/health` → `0.6.0-m6`.
 
 ## Checklist
 
@@ -80,11 +81,20 @@ Health: `GET http://localhost:8005/health` → `0.5.0-m5`.
 29. [ ] Airplane mode / kill API / offline session → Ask or drill shows a clear live-API error; cached KPIs still show **last updated**.
 30. [ ] Confirm Metric Story / weekly are **not** required on mobile (web-only).
 
-### G. Quality gates
+### G. Connectors (M6 — optional)
 
-31. [ ] `cd backend && pytest -q` green.
-32. [ ] `cd web && npm run typecheck` and `npm run lint` green (or documented).
-33. [ ] Optional: `cd mobile && gradlew.bat :androidApp:assembleDebug` succeeds.
+31. [ ] With `CONNECTORS_ENABLED=false`, open **Connectors** — page shows flag off; seed KPIs unchanged.
+32. [ ] Set `CONNECTORS_ENABLED=true`, restart API; Admin creates Inventory connection to `http://localhost:8000`.
+33. [ ] Connect with sibling `INSIGHTS_CONNECTOR_TOKEN`; **Health** then **Sync now**.
+34. [ ] Dashboard shows connector status banner; Inventory KPI caveats may show `Source: inventory_ai` after sync.
+35. [ ] Stop sibling API → Sync fails gracefully; seed/CSV still available for other KPIs.
+36. [ ] **Demo reset** clears connector connections/creds/datasets.
+
+### H. Quality gates
+
+37. [ ] `cd backend && pytest -q` green.
+38. [ ] `cd web && npm run typecheck` and `npm run lint` green (or documented).
+39. [ ] Optional: `cd mobile && gradlew.bat :androidApp:assembleDebug` succeeds.
 
 ## Demo credentials
 

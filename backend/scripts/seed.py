@@ -29,6 +29,9 @@ from app.core.security import hash_password
 from app.models import (
     AlertRule,
     AuditEvent,
+    ConnectorConnection,
+    ConnectorCredential,
+    ConnectorSyncRun,
     Dashboard,
     DashboardWidget,
     DataSource,
@@ -63,8 +66,12 @@ OTHER_ADMIN_ID = uuid.UUID("44444444-4444-4444-8444-444444444444")
 
 def _clear_org(db, org_id: uuid.UUID) -> None:
     # Children first where FKs require it; CASCADE covers most, but be explicit for re-seed.
+    # Connector tables cleared so demo reset restores seed/CSV-only state.
     for model in (
         AuditEvent,
+        ConnectorSyncRun,
+        ConnectorCredential,
+        ConnectorConnection,
         MetricSnapshot,
         AlertRule,
         SavedReport,

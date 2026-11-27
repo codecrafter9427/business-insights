@@ -34,6 +34,9 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 | AlertRule | Threshold/anomaly rule (in-app; no paid push) |
 | MetricSnapshot | Point-in-time computed metric values |
 | AuditEvent | Approvals/important actions audit trail |
+| ConnectorConnection | Org-scoped sibling product link (M6) |
+| ConnectorCredential | Encrypted sibling token (never in API) |
+| ConnectorSyncRun | Sync audit + partial flags |
 
 ## API groups (`/api/v1`)
 
@@ -48,7 +51,8 @@ Demo seed includes Admin, Analyst, and Viewer plus a second org for tenant tests
 | `/widgets` | List + patch visibility/position | Live (M4) |
 | `/reports` | List + metrics CSV export | Partial |
 | `/alerts` | Alert rules + in-app evaluate | Live (M4) |
-| `/demo/reset` | Admin re-seed | Live (M4) |
+| `/demo/reset` | Admin re-seed (clears connectors) | Live (M4/M6) |
+| `/connectors` | Optional sibling connect/health/sync | Live (M6, flag) |
 | `/ai/ask-metrics` | NL question over allowlisted metric tools | Live (M3) |
 | `/ai/weekly-summary` | Period comparison summary | Live (M3) |
 | `/ai/metric-story` | **Metric Story** differentiator | Live (M3) |
@@ -139,7 +143,7 @@ Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customizat
 11. [x] Alert rules and in-app threshold alerts (no paid push)
 12. [x] Mobile: date range, share sheet, offline cache (+ last updated); NL question still thin
 13. [x] Demo reset endpoint/UI + `scripts.demo_reset`
-14. [ ] Optional future connectors to other portfolio products
+14. [x] Optional connectors to other portfolio products (M6)
 15. [ ] iOS native UI (KMP shared models ready)
 16. [x] Expanded pytest + web typecheck/lint scripts
 
@@ -153,6 +157,16 @@ Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customizat
 6. [x] Docs (README / DEMO / MVP_SPEC) + health `0.5.0-m5`
 7. [ ] Metric Story / weekly summary on mobile (deferred — web-only)
 8. [ ] Mobile charts / alerts / iOS UI (deferred)
+
+### Milestone 6 — Connectors + hardening (done)
+
+1. [x] Models + migration: `ConnectorConnection`, `ConnectorCredential`, `ConnectorSyncRun`
+2. [x] Consumer APIs: list/create/connect/disconnect/health/sync (+ sync-runs)
+3. [x] Adapters for Inventory / CRM / Field / Invoice (`insights/v1` + path fallbacks)
+4. [x] Sync into local connector datasets with provenance; KPI prefers verified local data
+5. [x] Web Connectors UI + dashboard badges; `CONNECTORS_ENABLED` default false
+6. [x] Demo reset clears connectors; credential encryption; audit connect/sync
+7. [x] Pytest with mock HTTP; CI workflow; BACKUP.md; version `0.6.0-m6`
 
 ## Assumptions
 

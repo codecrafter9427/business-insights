@@ -310,3 +310,116 @@ class AuditEvent(UUIDPrimaryKeyMixin, Base):
         server_default=func.now(),
         nullable=False,
     )
+
+
+class ConnectorProductKey(StrEnum):
+    INVENTORY_AI = "inventory_ai"
+    SALES_CRM = "sales_crm"
+    FIELD_SERVICE = "field_service"
+    INVOICE_AI = "invoice_ai"
+
+
+class ConnectorStatus(StrEnum):
+    DISCONNECTED = "disconnected"
+    CONNECTED = "connected"
+    DEGRADED = "degraded"
+    ERROR = "error"
+
+
+class ConnectorSyncStatus(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
+class ConnectorConnection(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationScopedMixin, Base):
+    """Org-scoped link to a sibling portfolio product (HTTP only — no shared DB)."""
+
+    __tablename__ = "connector_connections"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id",
+            "product_key",
+            name="uq_connector_connections_org_product",
+        ),
+    )
+
+    product_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=ConnectorStatus.DISCONNECTED.value
+    )
+    api_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    external_organization_hint: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    last_health_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_sync_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    capabilities: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+    credential: Mapped[Optional["ConnectorCredential"]] = relationship(
+        back_populates="connection",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    sync_runs: Mapped[list["ConnectorSyncRun"]] = relationship(
+        back_populates="connection",
+        cascade="all, delete-orphan",
+    )
+
+
+class ConnectorCredential(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationScopedMixin, Base):
+    """Encrypted sibling API token — never returned in API responses."""
+
+    __tablename__ = "connector_credentials"
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("connector_connections.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+    )
+    key_id: Mapped[str] = mapped_column(String(64), nullable=False, default="v1")
+    ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    token_hint: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+
+    connection: Mapped[ConnectorConnection] = relationship(back_populates="credential")
+
+
+class ConnectorSyncRun(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationScopedMixin, Base):
+    """Audit trail for a connector pull into local datasets."""
+
+    __tablename__ = "connector_sync_runs"
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("connector_connections.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=ConnectorSyncStatus.PENDING.value
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    finished_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    rows_written: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    http_statuses: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    partial: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    missing_codes: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+    connection: Mapped[ConnectorConnection] = relationship(back_populates="sync_runs")

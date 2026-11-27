@@ -2,11 +2,11 @@
 
 Trustworthy small-business reporting across sales, expenses, inventory, invoices, and service operations—without enterprise BI complexity.
 
-**Status:** Milestone 5 complete (Android NL ask-metrics → verified metric+period → breakdown → drill; DemoAI default; docs + health `0.5.0-m5`).
+**Status:** Milestone 6 complete (optional read-only portfolio connectors + hardening; seed/CSV/DemoAI default; health `0.6.0-m6`).
 
 ## Purpose
 
-Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets, saved reports, threshold alerts, and explainable AI summaries (“Metric Story”). The first MVP uses its **own seeded demo dataset** and CSV import. Optional connectors to other portfolio products are a later milestone—**no cross-product coupling** in this product.
+Portfolio MVP for executive dashboards, metric definitions, CSV-backed datasets, saved reports, threshold alerts, and explainable AI summaries (“Metric Story”). Default demos use the **seeded dataset** and CSV import. Optional M6 connectors pull verified sibling summaries over HTTP into local datasets—**no sibling DB coupling**, and KPI/AI never invent figures.
 
 ## Stack
 
@@ -178,7 +178,7 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 
 | Group | Status |
 |-------|--------|
-| `/health` | Live (`0.5.0-m5`) |
+| `/health` | Live (`0.6.0-m6`) |
 | `/api/v1/auth/*` | Live (demo) |
 | `/api/v1/datasets` | Live |
 | `/api/v1/imports` | Live |
@@ -189,7 +189,8 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 | `/api/v1/reports` | List + CSV export |
 | `/api/v1/alerts` | Rules CRUD subset + **evaluate** |
 | `/api/v1/ai/*` | Ask, weekly summary, Metric Story |
-| `/api/v1/demo/reset` | Admin re-seed |
+| `/api/v1/connectors` | M6 optional consumer (off by default) |
+| `/api/v1/demo/reset` | Admin re-seed (clears connectors) |
 
 ## Milestones
 
@@ -197,7 +198,15 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 2. Core data & CRUD — done  
 3. AI + Metric Story — done  
 4. Polish — done  
-5. **Mobile NL ask + breakdown/drill** — done (this README / DEMO.md)
+5. Mobile NL ask + breakdown/drill — done  
+6. **Portfolio connectors + hardening** — done (see [CONNECTORS.md](./CONNECTORS.md), [BACKUP.md](./BACKUP.md))
+
+## Connectors (M6)
+
+- Flag: `CONNECTORS_ENABLED=false` by default.
+- Encrypted sibling tokens (`CONNECTOR_CREDENTIALS_KEY`); allowlisted base URLs; HTTP timeouts.
+- Sync → local `Connector · …` datasets with `source_product` / `last_synced_at`.
+- Web **Connectors** page + dashboard badges when enabled.
 
 ## Known limitations / backlog
 
@@ -205,7 +214,7 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 - Demo auth is prototype-grade; no hosted IdP.
 - Metric Story / weekly summary not on mobile (web only).
 - Seed cadence is monthly; “weekly summary” compares equal-length periods.
-- No connectors to other portfolio products.
+- Connector sync is on-demand only; producers must expose `insights-connector/v1` (or documented fallbacks).
 - iOS native UI deferred (KMP shared models ready).
 
 See [MVP_SPEC.md](./MVP_SPEC.md) for entities and acceptance criteria.

@@ -88,6 +88,7 @@ export default function DashboardPage() {
   const [draft, setDraft] = useState<DashboardWidget[]>([]);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [connectorSummary, setConnectorSummary] = useState<string | null>(null);
   const role = getDemoUser()?.role ?? "viewer";
   const canMutate = role === "admin" || role === "analyst";
 
@@ -98,6 +99,24 @@ export default function DashboardPage() {
       const data = await api.getDefaultDashboard(start, end, customize);
       setDash(data);
       if (customize) setDraft([...data.widgets].sort((a, b) => a.position - b.position));
+      try {
+        const connectors = await api.listConnectors();
+        if (!connectors.enabled) {
+          setConnectorSummary(null);
+        } else if (connectors.items.length === 0) {
+          setConnectorSummary("Connectors enabled — none configured (seed/CSV).");
+        } else {
+          const bits = connectors.items.map((c) => {
+            const sync = c.last_sync_at
+              ? `synced ${new Date(c.last_sync_at).toLocaleDateString()}`
+              : "never synced";
+            return `${c.display_name}: ${c.status} (${sync})`;
+          });
+          setConnectorSummary(bits.join(" · "));
+        }
+      } catch {
+        setConnectorSummary(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load dashboard");
     } finally {
@@ -287,6 +306,11 @@ export default function DashboardPage() {
 
       {error ? <p className="error">{error}</p> : null}
       {notice ? <p className="notice">{notice}</p> : null}
+      {connectorSummary ? (
+        <p className="notice small" role="status">
+          <span className="badge badge-ok">Connectors</span> {connectorSummary}
+        </p>
+      ) : null}
       {loading ? <p className="muted">Loading KPIs…</p> : null}
 
       {customize && canMutate ? (
@@ -360,6 +384,18 @@ export default function DashboardPage() {
                     Drill
                   </button>
                 </div>
+                {w.caveats?.includes("Source:") ? (
+                  <p className="small">
+                    <span className="badge badge-ok">Synced</span>{" "}
+                    <span className="muted">
+                      {w.caveats.split("Source:")[1]?.trim() ?? "connector"}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="small">
+                    <span className="badge">Seed/CSV</span>
+                  </p>
+                )}
                 <p className="kpi-value">{formatValue(w.value, w.unit)}</p>
                 <p className="muted small">
                   {dash.period_start} → {dash.period_end}

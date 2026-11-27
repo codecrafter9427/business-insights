@@ -158,6 +158,43 @@ export type AlertFiring = {
   message: string;
 };
 
+export type ConnectorCatalogItem = {
+  product_key: string;
+  display_name: string;
+  default_base_url: string;
+  metric_codes: string[];
+  summary_paths: string[];
+};
+
+export type ConnectorConnection = {
+  id: string;
+  product_key: string;
+  display_name: string;
+  base_url: string;
+  status: string;
+  api_version: string | null;
+  last_health_at: string | null;
+  last_sync_at: string | null;
+  last_error: string | null;
+  has_credential: boolean;
+  token_hint: string | null;
+  metric_codes: string[];
+  capabilities: Record<string, unknown>;
+};
+
+export type ConnectorSyncRun = {
+  id: string;
+  connection_id: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  rows_written: number;
+  partial: boolean;
+  missing_codes: string[];
+  error_message: string | null;
+  summary: Record<string, unknown>;
+};
+
 export const api = {
   listDatasets: () =>
     apiFetch<{ items: Dataset[]; total: number }>("/api/v1/datasets"),
@@ -294,6 +331,50 @@ export const api = {
     apiFetch<{ status: string; message: string }>("/api/v1/demo/reset", {
       method: "POST",
     }),
+  listConnectors: () =>
+    apiFetch<{
+      enabled: boolean;
+      items: ConnectorConnection[];
+      total: number;
+      catalog: ConnectorCatalogItem[];
+    }>("/api/v1/connectors"),
+  createConnector: (body: {
+    product_key: string;
+    base_url?: string;
+    display_name?: string;
+  }) =>
+    apiFetch<ConnectorConnection>("/api/v1/connectors", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  connectConnector: (
+    id: string,
+    body: { api_token: string; external_organization_hint?: string }
+  ) =>
+    apiFetch<ConnectorConnection>(`/api/v1/connectors/${id}/connect`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  disconnectConnector: (id: string) =>
+    apiFetch<ConnectorConnection>(`/api/v1/connectors/${id}/disconnect`, {
+      method: "POST",
+    }),
+  healthConnector: (id: string) =>
+    apiFetch<{
+      connection_id: string;
+      ok: boolean;
+      status: string;
+      api_version: string | null;
+      error?: { code?: string; message?: string } | null;
+    }>(`/api/v1/connectors/${id}/health`, { method: "POST" }),
+  syncConnector: (id: string) =>
+    apiFetch<ConnectorSyncRun>(`/api/v1/connectors/${id}/sync`, {
+      method: "POST",
+    }),
+  listConnectorSyncRuns: (id: string) =>
+    apiFetch<{ items: ConnectorSyncRun[]; total: number }>(
+      `/api/v1/connectors/${id}/sync-runs`
+    ),
 };
 
 export async function downloadWithAuth(url: string, filename: string) {

@@ -1,0 +1,68 @@
+# Runs when this product is the git root, or copy/symlink to portfolio
+# .github/workflows/business-insights-ci.yml with adjusted paths.
+name: Business Insights CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve backend path
+        id: paths
+        shell: bash
+        run: |
+          if [ -f backend/requirements.txt ]; then
+            echo "backend=backend" >> "$GITHUB_OUTPUT"
+            echo "web=web" >> "$GITHUB_OUTPUT"
+          elif [ -f products/business-insights/backend/requirements.txt ]; then
+            echo "backend=products/business-insights/backend" >> "$GITHUB_OUTPUT"
+            echo "web=products/business-insights/web" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cannot locate business-insights backend" >&2
+            exit 1
+          fi
+      - name: Install dependencies
+        working-directory: ${{ steps.paths.outputs.backend }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Pytest
+        working-directory: ${{ steps.paths.outputs.backend }}
+        env:
+          CONNECTORS_ENABLED: "false"
+          CONNECTOR_CREDENTIALS_KEY: "ci-test-connector-key"
+        run: pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve web path
+        id: paths
+        shell: bash
+        run: |
+          if [ -f web/package.json ]; then
+            echo "web=web" >> "$GITHUB_OUTPUT"
+          elif [ -f products/business-insights/web/package.json ]; then
+            echo "web=products/business-insights/web" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cannot locate business-insights web" >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install
+        working-directory: ${{ steps.paths.outputs.web }}
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Typecheck
+        working-directory: ${{ steps.paths.outputs.web }}
+        run: npx tsc --noEmit

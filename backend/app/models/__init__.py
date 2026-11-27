@@ -4,6 +4,12 @@ from app.models.base import Base
 from app.models.entities import (
     AlertRule,
     AuditEvent,
+    ConnectorConnection,
+    ConnectorCredential,
+    ConnectorProductKey,
+    ConnectorStatus,
+    ConnectorSyncRun,
+    ConnectorSyncStatus,
     Dashboard,
     DashboardWidget,
     DataSource,
@@ -40,4 +46,10 @@ __all__ = [
     "AlertRule",
     "MetricSnapshot",
     "AuditEvent",
+    "ConnectorConnection",
+    "ConnectorCredential",
+    "ConnectorSyncRun",
+    "ConnectorProductKey",
+    "ConnectorStatus",
+    "ConnectorSyncStatus",
 ]

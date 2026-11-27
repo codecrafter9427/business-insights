@@ -11,7 +11,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models import Dataset, DatasetRow, MetricDefinition
+from app.services.connectors.registry import CONNECTOR_DATASET_FOR_METRIC
 
 # Metric code → (dataset name, aggregation strategy)
 METRIC_SOURCES: dict[str, dict[str, Any]] = {
@@ -83,35 +85,58 @@ def _quantize(code: str, value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"))
 
 
+def resolve_dataset_name(metric_code: str, seed_dataset_name: str) -> str:
+    """Prefer verified connector dataset when connectors are enabled."""
+    settings = get_settings()
+    if not settings.connectors_enabled or not settings.connector_prefer_synced:
+        return seed_dataset_name
+    return CONNECTOR_DATASET_FOR_METRIC.get(metric_code, seed_dataset_name)
+
+
 def load_dataset_rows(
     db: Session,
     organization_id: uuid.UUID,
     dataset_name: str,
     start: date,
     end: date,
+    *,
+    fallback_name: str | None = None,
 ) -> list[DatasetRow]:
-    """Load org-scoped dataset rows for a period (used by KPI + AI tools)."""
-    dataset = db.scalar(
-        select(Dataset).where(
-            Dataset.organization_id == organization_id,
-            Dataset.name == dataset_name,
-            Dataset.is_archived.is_(False),
-        )
-    )
-    if dataset is None:
-        return []
-    return list(
-        db.scalars(
-            select(DatasetRow)
-            .where(
-                DatasetRow.organization_id == organization_id,
-                DatasetRow.dataset_id == dataset.id,
-                DatasetRow.period_date >= start,
-                DatasetRow.period_date <= end,
+    """Load org-scoped dataset rows for a period (used by KPI + AI tools).
+
+    When a preferred connector dataset has no rows in-range, falls back to the
+    seed/CSV dataset name so demos never invent figures.
+    """
+
+    def _rows_for(name: str) -> list[DatasetRow]:
+        dataset = db.scalar(
+            select(Dataset).where(
+                Dataset.organization_id == organization_id,
+                Dataset.name == name,
+                Dataset.is_archived.is_(False),
             )
-            .order_by(DatasetRow.period_date, DatasetRow.dimension_key)
-        ).all()
-    )
+        )
+        if dataset is None:
+            return []
+        return list(
+            db.scalars(
+                select(DatasetRow)
+                .where(
+                    DatasetRow.organization_id == organization_id,
+                    DatasetRow.dataset_id == dataset.id,
+                    DatasetRow.period_date >= start,
+                    DatasetRow.period_date <= end,
+                )
+                .order_by(DatasetRow.period_date, DatasetRow.dimension_key)
+            ).all()
+        )
+
+    rows = _rows_for(dataset_name)
+    if rows:
+        return rows
+    if fallback_name and fallback_name != dataset_name:
+        return _rows_for(fallback_name)
+    return []
 
 
 # Back-compat alias for internal callers
@@ -170,8 +195,41 @@ def compute_kpi(
     if definition is None or code not in METRIC_SOURCES:
         return None
 
-    rows = _load_rows(db, organization_id, METRIC_SOURCES[code]["dataset"], start, end)
+    seed_name = METRIC_SOURCES[code]["dataset"]
+    preferred = resolve_dataset_name(code, seed_name)
+    rows = _load_rows(
+        db,
+        organization_id,
+        preferred,
+        start,
+        end,
+        fallback_name=seed_name,
+    )
     value, row_count = compute_metric_value(rows, code)
+    caveats = definition.caveats
+    if preferred != seed_name and rows and any(
+        (r.dimensions or {}).get("source_product") for r in rows
+    ):
+        source_product = next(
+            (
+                str((r.dimensions or {}).get("source_product"))
+                for r in rows
+                if (r.dimensions or {}).get("source_product")
+            ),
+            None,
+        )
+        synced = next(
+            (
+                str((r.dimensions or {}).get("last_synced_at"))
+                for r in rows
+                if (r.dimensions or {}).get("last_synced_at")
+            ),
+            None,
+        )
+        extra = f"Source: {source_product}"
+        if synced:
+            extra += f"; last_synced_at={synced}"
+        caveats = f"{caveats} | {extra}" if caveats else extra
     return MetricResult(
         code=definition.code,
         name=definition.name,
@@ -179,7 +237,7 @@ def compute_kpi(
         unit=definition.unit,
         formula=definition.formula,
         source_fields=list(definition.source_fields or []),
-        caveats=definition.caveats,
+        caveats=caveats,
         period_start=start,
         period_end=end,
         row_count=row_count,
@@ -215,7 +273,12 @@ def drill_rows(
     if code not in METRIC_SOURCES:
         return [], 0, None
     meta = METRIC_SOURCES[code]
-    rows = _load_rows(db, organization_id, meta["dataset"], start, end)
+    seed_name = meta["dataset"]
+    preferred = resolve_dataset_name(code, seed_name)
+    rows = _load_rows(
+        db, organization_id, preferred, start, end, fallback_name=seed_name
+    )
+    used_name = preferred if rows else seed_name
     if meta["mode"] == "last_sum" and rows:
         last_period = max(r.period_date for r in rows)
         rows = [r for r in rows if r.period_date == last_period]
@@ -233,7 +296,7 @@ def drill_rows(
         }
         for r in page_rows
     ]
-    return items, total, meta["dataset"]
+    return items, total, used_name
 
 
 def metric_trend(
@@ -247,7 +310,11 @@ def metric_trend(
     if code not in METRIC_SOURCES:
         return []
     meta = METRIC_SOURCES[code]
-    rows = _load_rows(db, organization_id, meta["dataset"], start, end)
+    seed_name = meta["dataset"]
+    preferred = resolve_dataset_name(code, seed_name)
+    rows = _load_rows(
+        db, organization_id, preferred, start, end, fallback_name=seed_name
+    )
     if not rows:
         return []
     by_period: dict[date, list[DatasetRow]] = {}
@@ -279,7 +346,11 @@ def dimension_breakdown(
     if code not in METRIC_SOURCES:
         return []
     meta = METRIC_SOURCES[code]
-    rows = _load_rows(db, organization_id, meta["dataset"], start, end)
+    seed_name = meta["dataset"]
+    preferred = resolve_dataset_name(code, seed_name)
+    rows = _load_rows(
+        db, organization_id, preferred, start, end, fallback_name=seed_name
+    )
     if meta["mode"] == "last_sum" and rows:
         last_period = max(r.period_date for r in rows)
         rows = [r for r in rows if r.period_date == last_period]
@@ -311,7 +382,15 @@ def service_funnel(
     end: date,
 ) -> list[dict[str, Any]]:
     """Simple service-ops funnel from Service Jobs measures (opened → completed)."""
-    rows = _load_rows(db, organization_id, "Service Jobs", start, end)
+    preferred = resolve_dataset_name("service_completion_rate", "Service Jobs")
+    rows = _load_rows(
+        db,
+        organization_id,
+        preferred,
+        start,
+        end,
+        fallback_name="Service Jobs",
+    )
     if not rows:
         return []
     opened = sum((_to_decimal(r.measures.get("opened")) for r in rows), Decimal("0"))

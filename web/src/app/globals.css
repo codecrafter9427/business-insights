@@ -116,6 +116,50 @@ a {
   color: var(--muted);
 }
 
+.badge-ok {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.badge-warn {
+  border-color: #c9a227;
+  color: #e6c35c;
+}
+
+.badge-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.row-between {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.plain-list {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.connector-card h2 {
+  font-size: 1.15rem;
+}
+
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+
 .sidebar-foot {
   margin-top: auto;
   display: grid;

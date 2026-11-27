@@ -6,6 +6,7 @@ from app.api.v1 import (
     ai,
     alerts,
     auth,
+    connectors,
     dashboards,
     datasets,
     demo,
@@ -25,4 +26,5 @@ api_router.include_router(dashboards.widgets_router, prefix="/widgets", tags=["w
 api_router.include_router(reports.router, prefix="/reports", tags=["reports"])
 api_router.include_router(alerts.router, prefix="/alerts", tags=["alerts"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
+api_router.include_router(connectors.router, prefix="/connectors", tags=["connectors"])
 api_router.include_router(demo.router, prefix="/demo", tags=["demo"])

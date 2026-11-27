@@ -35,9 +35,31 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
 
+    # M6 connectors (default off — seed/CSV demos unchanged)
+    connectors_enabled: bool = False
+    connector_credentials_key: str = "insights-connector-dev-key-change-me"
+    connector_http_timeout_seconds: float = 5.0
+    connector_base_url_allowlist: str = (
+        "http://localhost:8000,http://localhost:8001,"
+        "http://localhost:8002,http://localhost:8003,http://localhost:8004"
+    )
+    connector_prefer_synced: bool = True
+    inventory_connector_base_url: str = "http://localhost:8000"
+    sales_crm_connector_base_url: str = "http://localhost:8002"
+    field_service_connector_base_url: str = "http://localhost:8003"
+    invoice_ai_connector_base_url: str = "http://localhost:8004"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def connector_allowlist(self) -> list[str]:
+        return [
+            o.strip().rstrip("/")
+            for o in self.connector_base_url_allowlist.split(",")
+            if o.strip()
+        ]
 
 
 @lru_cache

@@ -1,4 +1,4 @@
-"""FastAPI entrypoint — Business Insights Milestone 5."""
+"""FastAPI entrypoint — Business Insights Milestone 6."""
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,12 +10,15 @@ from app.schemas.common import HealthResponse
 
 settings = get_settings()
 
+APP_VERSION = "0.6.0-m6"
+
 app = FastAPI(
     title=settings.app_name,
-    version="0.5.0-m5",
+    version=APP_VERSION,
     description=(
-        "Business Insights API — Milestone 5 (Android NL ask-metrics + "
-        "breakdown/drill). No paid APIs or BI SaaS."
+        "Business Insights API — Milestone 6 (optional read-only portfolio "
+        "connectors + hardening). Seed/CSV/DemoAI remain the default path. "
+        "No paid APIs or BI SaaS."
     ),
 )
 
@@ -32,7 +35,7 @@ app.add_exception_handler(HTTPException, http_exception_handler)
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])
 def health() -> HealthResponse:
-    return HealthResponse(version="0.5.0-m5")
+    return HealthResponse(version=APP_VERSION)
 
 
 app.include_router(api_router, prefix=settings.api_v1_prefix)
