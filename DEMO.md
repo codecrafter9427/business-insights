@@ -81,20 +81,22 @@ Health: `GET http://localhost:8005/health` → `0.6.0-m6`.
 29. [ ] Airplane mode / kill API / offline session → Ask or drill shows a clear live-API error; cached KPIs still show **last updated**.
 30. [ ] Confirm Metric Story / weekly are **not** required on mobile (web-only).
 
-### G. Connectors (M6 — optional)
+### G. Connectors (M6/M7 — optional)
 
 31. [ ] With `CONNECTORS_ENABLED=false`, open **Connectors** — page shows flag off; seed KPIs unchanged.
-32. [ ] Set `CONNECTORS_ENABLED=true`, restart API; Admin creates Inventory connection to `http://localhost:8000`.
-33. [ ] Connect with sibling `INSIGHTS_CONNECTOR_TOKEN`; **Health** then **Sync now**.
-34. [ ] Dashboard shows connector status banner; Inventory KPI caveats may show `Source: inventory_ai` after sync.
-35. [ ] Stop sibling API → Sync fails gracefully; seed/CSV still available for other KPIs.
-36. [ ] **Demo reset** clears connector connections/creds/datasets.
+32. [ ] **Backup** Postgres (BACKUP.md). Set a **strong** `CONNECTOR_CREDENTIALS_KEY` (≥24, not placeholder) + `CONNECTORS_ENABLED=true`; restart API. Confirm `GET /ready` → vault ok. (Weak key → API refuses connectors / `/ready` not_ready.)
+33. [ ] Sibling smoke curls from CONNECTORS.md (Inventory/CRM/Field/Invoice) with each `INSIGHTS_CONNECTOR_TOKEN`.
+34. [ ] Admin creates Inventory connection to `http://localhost:8000`; Connect → **Health** → **Sync now**.
+35. [ ] Dashboard shows connector status banner; Inventory KPI caveats may show `Source: inventory_ai` after sync.
+36. [ ] Stop sibling API → Sync fails gracefully; seed/CSV still available for other KPIs.
+37. [ ] **Demo reset** clears connector connections/creds/datasets.
 
 ### H. Quality gates
 
-37. [ ] `cd backend && pytest -q` green.
-38. [ ] `cd web && npm run typecheck` and `npm run lint` green (or documented).
-39. [ ] Optional: `cd mobile && gradlew.bat :androidApp:assembleDebug` succeeds.
+38. [ ] `cd backend && pytest -q` green.
+39. [ ] `cd web && npm run typecheck` and `npm run lint` green.
+40. [ ] `cd mobile && gradlew.bat :androidApp:assembleDebug` succeeds (CI gate).
+41. [ ] `GET /health` → `0.7.0-m7`; `GET /ready` reports database.
 
 ## Demo credentials
 

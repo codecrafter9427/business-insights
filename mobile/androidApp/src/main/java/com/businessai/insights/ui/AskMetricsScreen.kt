@@ -1,5 +1,7 @@
 package com.businessai.insights.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.businessai.insights.AskMetricsResponse
@@ -94,7 +98,7 @@ fun AskMetricsScreen(
     ) {
         Text("Ask metrics", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "NL question → verified metric + period (DemoAI). No paid LLM.",
+            "NL → verified metric + period. No paid LLM. No invented figures.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -146,49 +150,65 @@ fun AskMetricsScreen(
         }
         response?.let { resp ->
             val result = resp.result
-            Text(
-                if (result.insufficientData) "Insufficient data" else "Verified answer",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(result.answer, style = MaterialTheme.typography.bodyMedium)
-            result.metric?.let { code ->
+            val shape = RoundedCornerShape(12.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    "Metric: $code",
+                    if (result.insufficientData) "Insufficient data" else "Verified answer",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (result.insufficientData) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                 )
-            }
-            result.dateRange?.let { range ->
-                Text(
-                    "Period: ${range.start} → ${range.end}",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            if (result.facts.isNotEmpty()) {
-                Text("Facts", style = MaterialTheme.typography.titleSmall)
-                result.facts.forEach { fact ->
-                    Text("• ${fact.text}", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            if (result.hypotheses.isNotEmpty()) {
-                Text("Hypotheses (not certified)", style = MaterialTheme.typography.titleSmall)
-                result.hypotheses.forEach { hyp ->
+                Text(result.answer, style = MaterialTheme.typography.bodyMedium)
+                result.metric?.let { code ->
                     Text(
-                        "• ${hyp.text}",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Metric: $code",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                result.dateRange?.let { range ->
+                    Text(
+                        "Period: ${range.start} → ${range.end}",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (result.facts.isNotEmpty()) {
+                    Text("Facts", style = MaterialTheme.typography.titleMedium)
+                    result.facts.forEach { fact ->
+                        Text("• ${fact.text}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (result.hypotheses.isNotEmpty()) {
+                    Text("Hypotheses (not certified)", style = MaterialTheme.typography.titleMedium)
+                    result.hypotheses.forEach { hyp ->
+                        Text(
+                            "• ${hyp.text}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (resp.sources.isNotEmpty()) {
+                    Text(
+                        "Sources: ${resp.sources.joinToString { it.label }}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            if (resp.sources.isNotEmpty()) {
-                Text(
-                    "Sources: ${resp.sources.joinToString { it.label }}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            result.provider?.let {
-                Text("Provider: $it", style = MaterialTheme.typography.labelSmall)
+                result.provider?.let {
+                    Text("Provider: $it", style = MaterialTheme.typography.labelSmall)
+                }
             }
             val verifiedMetric = result.metric
             val verifiedRange = result.dateRange
@@ -198,6 +218,11 @@ fun AskMetricsScreen(
                 verifiedMetric.isNotBlank() &&
                 verifiedRange != null
             ) {
+                val unit = result.facts.firstOrNull()?.unit
+                    ?: when (verifiedMetric) {
+                        "gross_margin", "service_completion_rate" -> "ratio"
+                        else -> "currency"
+                    }
                 Button(
                     onClick = {
                         onOpenBreakdown(
@@ -205,6 +230,7 @@ fun AskMetricsScreen(
                                 metricCode = verifiedMetric,
                                 start = verifiedRange.start,
                                 end = verifiedRange.end,
+                                unit = unit,
                             ),
                         )
                     },

@@ -168,6 +168,17 @@ Deferred to M4 from earlier M3 notes: charts polish, dashboard layout customizat
 6. [x] Demo reset clears connectors; credential encryption; audit connect/sync
 7. [x] Pytest with mock HTTP; CI workflow; BACKUP.md; version `0.6.0-m6`
 
+### Milestone 7 — Hardening (done)
+
+1. [x] Fail-closed `CONNECTOR_CREDENTIALS_KEY` when connectors enabled (default/short rejected)
+2. [x] KPI preference tests after mock sync + seed fallback when sync empty/failed
+3. [x] Sibling contract smoke checklist (curl) in CONNECTORS.md
+4. [x] CI: pytest connectors off/on, web typecheck+lint, mobile `assembleDebug`
+5. [x] `/ready` DB readiness + connector vault check; structured sync logs (no secrets)
+6. [x] Data ops: backup-before-enable, key rotation=reconnect, sync-run retention note
+7. [x] Allowlist HTTPS preference (non-localhost); strict errors omit allowlist
+8. [x] Version `0.7.0-m7` — no new metrics / no paid APIs / not GA
+
 ## Assumptions
 
 - PostgreSQL via Docker Compose is the only infra dependency for local demo.

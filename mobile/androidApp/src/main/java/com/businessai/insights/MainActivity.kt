@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,9 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -31,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.businessai.insights.ui.AskMetricsScreen
@@ -53,7 +55,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             InsightsTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     InsightsAppShell()
                 }
             }
@@ -133,9 +138,14 @@ private fun DemoLoginScreen(onLoggedIn: (AuthSession) -> Unit) {
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Text(
+            "BI",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
         Text("Business Insights", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Demo login against API · ${platformName()}",
+            "Verified KPIs · ${platformName()}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -192,7 +202,7 @@ private fun DemoLoginScreen(onLoggedIn: (AuthSession) -> Unit) {
             enabled = !loading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (loading) "Signing in…" else "Sign in")
+            Text(if (loading) "Signing in…" else "Enter dashboard")
         }
     }
 }
@@ -247,15 +257,19 @@ private fun KpiHomeScreen(
         refresh()
     }
 
+    val cards = cache?.cards.orEmpty()
+    val featured = cards.firstOrNull()
+    val rest = if (cards.isEmpty()) emptyList() else cards.drop(1)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("KPI overview", style = MaterialTheme.typography.headlineSmall)
+        Text("Business Insights", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "${session.email} · ${session.role}",
+            "${session.displayName.ifBlank { session.email }} · ${session.role}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -276,11 +290,11 @@ private fun KpiHomeScreen(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { refresh() }, enabled = !loading) {
-                Text(if (loading) "Loading…" else "Refresh")
-            }
-            Button(onClick = onAskMetrics) {
+            Button(onClick = onAskMetrics, modifier = Modifier.weight(1f)) {
                 Text("Ask metrics")
+            }
+            TextButton(onClick = { refresh() }, enabled = !loading) {
+                Text(if (loading) "Loading…" else "Refresh")
             }
             TextButton(
                 onClick = {
@@ -297,16 +311,11 @@ private fun KpiHomeScreen(
                 Text("Share")
             }
         }
-        Text(
-            "Tap a KPI card to drill into source rows.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         cache?.let {
             val freshness = DateFormat.getDateTimeInstance().format(Date(it.fetchedAtEpochMs))
             Text(
-                if (offline) "Cached (read-only) · last updated $freshness"
-                else "Live · last updated $freshness",
+                if (offline) "Cached (read-only) · $freshness"
+                else "Live · $freshness",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -319,27 +328,61 @@ private fun KpiHomeScreen(
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 150.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            items(cache?.cards.orEmpty(), key = { it.code }) { card ->
-                KpiCardView(
-                    card = card,
-                    onClick = {
-                        onOpenDrill(
-                            MetricPeriodRef(
-                                metricCode = card.code,
-                                start = start,
-                                end = end,
-                            ),
-                        )
-                    },
-                )
+
+        featured?.let { card ->
+            Text(
+                "Key performance",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            KpiCardView(
+                card = card,
+                featured = true,
+                onClick = {
+                    onOpenDrill(
+                        MetricPeriodRef(
+                            metricCode = card.code,
+                            start = start,
+                            end = end,
+                            unit = card.unit,
+                        ),
+                    )
+                },
+            )
+        }
+
+        if (rest.isNotEmpty()) {
+            Text(
+                "All metrics",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 150.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(rest, key = { it.code }) { card ->
+                    KpiCardView(
+                        card = card,
+                        featured = false,
+                        onClick = {
+                            onOpenDrill(
+                                MetricPeriodRef(
+                                    metricCode = card.code,
+                                    start = start,
+                                    end = end,
+                                    unit = card.unit,
+                                ),
+                            )
+                        },
+                    )
+                }
             }
+        } else {
+            Column(modifier = Modifier.weight(1f)) {}
         }
         TextButton(onClick = onSignOut) {
             Text("Sign out")
@@ -348,30 +391,44 @@ private fun KpiHomeScreen(
 }
 
 @Composable
-private fun KpiCardView(card: KpiCard, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+private fun KpiCardView(card: KpiCard, featured: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick)
+            .padding(if (featured) 16.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(card.title, style = MaterialTheme.typography.titleMedium)
-            Text(card.displayValue, style = MaterialTheme.typography.headlineSmall)
-            Text(card.subtitle, style = MaterialTheme.typography.labelMedium)
+        Text(
+            card.title,
+            style = if (featured) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            card.displayValue,
+            style = if (featured) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            card.subtitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (featured && card.formulaHint.isNotBlank()) {
             Text(
                 card.formulaHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                "Tap to drill",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
+        Text(
+            "Tap to drill source rows",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 

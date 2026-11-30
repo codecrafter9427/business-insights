@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BreakdownChart,
   FunnelChart,
+  Sparkline,
   TrendChart,
+  trendDelta,
 } from "@/components/Charts";
 import {
   api,
@@ -74,6 +76,48 @@ function ChartWidget({ widget }: { widget: DashboardWidget }) {
   );
 }
 
+function KpiProvenance({ caveats }: { caveats: string | null | undefined }) {
+  if (caveats?.includes("Source:")) {
+    return (
+      <p className="small">
+        <span className="badge badge-ok">Synced</span>{" "}
+        <span className="muted">
+          {caveats.split("Source:")[1]?.trim() ?? "connector"}
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="small">
+      <span className="badge">Seed/CSV</span>
+    </p>
+  );
+}
+
+function KpiTrendCue({
+  series,
+}: {
+  series: Array<{ period: string; value: number }> | null;
+}) {
+  if (!series || series.length < 2) return null;
+  const delta = trendDelta(series);
+  if (!delta) return null;
+  const label =
+    delta.pct == null
+      ? delta.direction === "flat"
+        ? "Flat vs series start"
+        : delta.direction === "up"
+          ? "Up vs series start"
+          : "Down vs series start"
+      : `${delta.pct > 0 ? "+" : ""}${delta.pct.toFixed(1)}% vs series start`;
+  return (
+    <div className="kpi-trend">
+      <Sparkline series={series} label="Period sparkline" />
+      <span className={`trend-delta ${delta.direction}`}>{label}</span>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const [start, setStart] = useState(DEFAULT_START);
   const [end, setEnd] = useState(DEFAULT_END);
@@ -137,6 +181,22 @@ export default function DashboardPage() {
 
   const kpiWidgets = visibleWidgets.filter((w) => w.widget_type === "kpi");
   const chartWidgets = visibleWidgets.filter((w) => w.widget_type !== "kpi");
+
+  const trendByMetric = useMemo(() => {
+    const map = new Map<string, Array<{ period: string; value: number }>>();
+    for (const w of chartWidgets) {
+      if (w.chart?.kind === "trend" && w.metric_code && w.chart.series?.length) {
+        map.set(
+          w.metric_code,
+          w.chart.series.map((s) => ({ period: s.period, value: s.value }))
+        );
+      }
+    }
+    return map;
+  }, [chartWidgets]);
+
+  const featured = kpiWidgets[0] ?? null;
+  const secondaryKpis = kpiWidgets.slice(1);
 
   async function openDrill(code: string) {
     setDrillCode(code);
@@ -227,6 +287,53 @@ export default function DashboardPage() {
     }
   }
 
+  function renderKpiCard(w: DashboardWidget, featuredCard: boolean) {
+    const series = w.metric_code ? trendByMetric.get(w.metric_code) ?? null : null;
+    return (
+      <article
+        key={w.id}
+        className={`kpi-card${featuredCard ? " featured" : ""}${customize && !w.is_visible ? " dimmed" : ""}`}
+      >
+        <div className="kpi-card-top">
+          <h2>{w.title}</h2>
+          <button
+            type="button"
+            className="btn-ghost small-btn"
+            onClick={() => w.metric_code && void openDrill(w.metric_code)}
+            disabled={!w.metric_code}
+          >
+            Drill
+          </button>
+        </div>
+        <KpiProvenance caveats={w.caveats} />
+        <p className="kpi-value">{formatValue(w.value, w.unit)}</p>
+        <KpiTrendCue series={series} />
+        <p className="muted small">
+          {dash?.period_start} → {dash?.period_end}
+          {w.row_count != null ? ` · ${w.row_count} source rows` : ""}
+        </p>
+        <dl className="meta-list">
+          <div>
+            <dt>Formula</dt>
+            <dd>
+              <code>{w.formula ?? "—"}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Sources</dt>
+            <dd>{(w.source_fields ?? []).join(", ") || "—"}</dd>
+          </div>
+          {w.caveats ? (
+            <div>
+              <dt>Caveats</dt>
+              <dd>{w.caveats}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </article>
+    );
+  }
+
   return (
     <div className="page page-wide">
       <header className="page-header">
@@ -234,10 +341,13 @@ export default function DashboardPage() {
           <p className="eyebrow">Executive</p>
           <h1>{dash?.name ?? "Dashboard"}</h1>
           <p className="muted">
-            Deterministic KPIs and free client-side charts. Formula, sources, and
-            date range on each card. Drill and CSV export included.
+            Deterministic KPIs with formula, sources, and caveats. Sparklines
+            use the same retrieved trend series — no invented figures.
           </p>
         </div>
+      </header>
+
+      <div className="command-bar">
         <div className="toolbar">
           <label className="field-inline">
             From
@@ -258,6 +368,8 @@ export default function DashboardPage() {
           <button type="button" className="btn-ghost" onClick={() => void load()}>
             Apply
           </button>
+        </div>
+        <div className="toolbar">
           <button type="button" className="btn-primary" onClick={() => void exportCsv()}>
             Export CSV
           </button>
@@ -284,7 +396,7 @@ export default function DashboardPage() {
             </button>
           ) : null}
         </div>
-      </header>
+      </div>
 
       <div className="preset-row" role="group" aria-label="Date presets">
         {PRESETS.map((p) => (
@@ -307,9 +419,10 @@ export default function DashboardPage() {
       {error ? <p className="error">{error}</p> : null}
       {notice ? <p className="notice">{notice}</p> : null}
       {connectorSummary ? (
-        <p className="notice small" role="status">
-          <span className="badge badge-ok">Connectors</span> {connectorSummary}
-        </p>
+        <div className="status-banner" role="status">
+          <span className="badge badge-ok">Connectors</span>
+          <span className="muted">{connectorSummary}</span>
+        </div>
       ) : null}
       {loading ? <p className="muted">Loading KPIs…</p> : null}
 
@@ -367,62 +480,20 @@ export default function DashboardPage() {
 
       {dash ? (
         <>
+          <p className="section-label">Key performance</p>
           <section className="kpi-grid" aria-label="KPI cards">
-            {kpiWidgets.map((w) => (
-              <article
-                key={w.id}
-                className={`kpi-card${customize && !w.is_visible ? " dimmed" : ""}`}
-              >
-                <div className="kpi-card-top">
-                  <h2>{w.title}</h2>
-                  <button
-                    type="button"
-                    className="btn-ghost small-btn"
-                    onClick={() => w.metric_code && void openDrill(w.metric_code)}
-                    disabled={!w.metric_code}
-                  >
-                    Drill
-                  </button>
-                </div>
-                {w.caveats?.includes("Source:") ? (
-                  <p className="small">
-                    <span className="badge badge-ok">Synced</span>{" "}
-                    <span className="muted">
-                      {w.caveats.split("Source:")[1]?.trim() ?? "connector"}
-                    </span>
-                  </p>
-                ) : (
-                  <p className="small">
-                    <span className="badge">Seed/CSV</span>
-                  </p>
-                )}
-                <p className="kpi-value">{formatValue(w.value, w.unit)}</p>
-                <p className="muted small">
-                  {dash.period_start} → {dash.period_end}
-                  {w.row_count != null ? ` · ${w.row_count} source rows` : ""}
-                </p>
-                <dl className="meta-list">
-                  <div>
-                    <dt>Formula</dt>
-                    <dd>
-                      <code>{w.formula ?? "—"}</code>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Sources</dt>
-                    <dd>{(w.source_fields ?? []).join(", ") || "—"}</dd>
-                  </div>
-                  {w.caveats ? (
-                    <div>
-                      <dt>Caveats</dt>
-                      <dd>{w.caveats}</dd>
-                    </div>
-                  ) : null}
-                </dl>
-              </article>
-            ))}
+            {featured ? (
+              <div className="kpi-primary">
+                {renderKpiCard(featured, true)}
+                {secondaryKpis[0]
+                  ? renderKpiCard(secondaryKpis[0], false)
+                  : null}
+              </div>
+            ) : null}
+            {secondaryKpis.slice(1).map((w) => renderKpiCard(w, false))}
           </section>
 
+          <p className="section-label">Trends &amp; breakdowns</p>
           <section className="chart-grid" aria-label="Charts">
             {chartWidgets.map((w) => (
               <article

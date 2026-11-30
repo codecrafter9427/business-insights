@@ -36,10 +36,12 @@ export function AppNav() {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <span className="brand-mark">BI</span>
+        <span className="brand-mark" aria-hidden>
+          BI
+        </span>
         <div>
           <strong>Business Insights</strong>
-          <p className="muted small">Milestone 6</p>
+          <p className="muted small">0.7.0-m7 · verified KPIs</p>
         </div>
       </div>
       <nav aria-label="Primary">

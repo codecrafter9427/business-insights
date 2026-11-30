@@ -30,10 +30,18 @@ export default function LoginPage() {
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={onSubmit}>
-        <p className="eyebrow">Business Insights</p>
-        <h1>Demo login</h1>
+        <div className="brand-lockup">
+          <span className="brand-mark" aria-hidden>
+            BI
+          </span>
+          <p className="eyebrow" style={{ margin: 0 }}>
+            Portfolio MVP
+          </p>
+        </div>
+        <h1>Business Insights</h1>
         <p className="muted">
-          Placeholder auth for portfolio demos. Not production security.
+          Executive KPIs with formula, sources, and caveats — AI explains
+          retrieved facts only. Demo auth, not production security.
         </p>
         <label>
           Email
@@ -57,7 +65,7 @@ export default function LoginPage() {
         </label>
         {error ? <p className="error">{error}</p> : null}
         <button className="btn-primary" type="submit" disabled={loading}>
-          {loading ? "Signing in…" : "Sign in"}
+          {loading ? "Signing in…" : "Enter dashboard"}
         </button>
       </form>
     </main>

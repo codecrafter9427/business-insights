@@ -2,7 +2,7 @@
 
 Trustworthy small-business reporting across sales, expenses, inventory, invoices, and service operations—without enterprise BI complexity.
 
-**Status:** Milestone 6 complete (optional read-only portfolio connectors + hardening; seed/CSV/DemoAI default; health `0.6.0-m6`).
+**Status:** Milestone 7 complete (security/testing/CI/monitoring/data-ops hardening; seed/CSV/DemoAI default; health `0.7.0-m7`). Not a security certification or GA claim.
 
 ## Purpose
 
@@ -60,7 +60,8 @@ python -m scripts.seed
 uvicorn app.main:app --reload --port 8005
 ```
 
-Health check: `GET http://localhost:8005/health` → version `0.5.0-m5`.
+Health check: `GET http://localhost:8005/health` → version `0.7.0-m7`.  
+Readiness: `GET http://localhost:8005/ready` → DB (+ connector vault when connectors enabled).
 
 Demo reset (re-seed):
 
@@ -178,7 +179,8 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 
 | Group | Status |
 |-------|--------|
-| `/health` | Live (`0.6.0-m6`) |
+| `/health` | Live (`0.7.0-m7`) |
+| `/ready` | Live (DB + optional connector vault) |
 | `/api/v1/auth/*` | Live (demo) |
 | `/api/v1/datasets` | Live |
 | `/api/v1/imports` | Live |
@@ -199,14 +201,17 @@ Coverage includes: health, auth/tenant, KPI engine vs seed, import wizard, drill
 3. AI + Metric Story — done  
 4. Polish — done  
 5. Mobile NL ask + breakdown/drill — done  
-6. **Portfolio connectors + hardening** — done (see [CONNECTORS.md](./CONNECTORS.md), [BACKUP.md](./BACKUP.md))
+6. **Portfolio connectors + hardening** — done (see [CONNECTORS.md](./CONNECTORS.md), [BACKUP.md](./BACKUP.md))  
+7. **Security / testing / CI / monitoring / data ops** — done (`0.7.0-m7`)
 
-## Connectors (M6)
+## Connectors (M6/M7)
 
 - Flag: `CONNECTORS_ENABLED=false` by default.
-- Encrypted sibling tokens (`CONNECTOR_CREDENTIALS_KEY`); allowlisted base URLs; HTTP timeouts.
+- Encrypted sibling tokens (`CONNECTOR_CREDENTIALS_KEY`); **fail-closed** if key is default/short when connectors on.
+- Allowlisted base URLs; HTTPS required for non-localhost; strict errors omit allowlist; HTTP timeouts.
 - Sync → local `Connector · …` datasets with `source_product` / `last_synced_at`.
 - Web **Connectors** page + dashboard badges when enabled.
+- Sibling smoke curls: [CONNECTORS.md](./CONNECTORS.md).
 
 ## Known limitations / backlog
 

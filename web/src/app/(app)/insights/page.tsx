@@ -65,12 +65,11 @@ export default function InsightsPage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">AI · labeled</p>
+          <p className="eyebrow">Explainable AI</p>
           <h1>Insights</h1>
           <p className="muted">
             Ask metrics, period summary, and Metric Story. Answers use
-            allowlisted retrieved KPIs only — no fabricated figures. AI never
-            mutates records.
+            allowlisted retrieved KPIs only — no fabricated figures.
           </p>
         </div>
       </header>
@@ -178,7 +177,7 @@ export default function InsightsPage() {
               onClick={() => void run()}
               disabled={loading}
             >
-              {loading ? "Running…" : "Run"}
+              {loading ? "Running…" : tab === "story" ? "Build story" : "Run"}
             </button>
           </div>
         </div>
@@ -194,7 +193,7 @@ export default function InsightsPage() {
                 ? String(result.title ?? "Metric Story")
                 : tab === "weekly"
                   ? "Weekly summary"
-                  : "Answer"}
+                  : "Verified answer"}
             </h2>
             <span className="badge">
               {String(result.provider ?? "demo")} · AI labeled
@@ -205,6 +204,156 @@ export default function InsightsPage() {
             <p className="error">
               {String(result.answer ?? result.summary ?? result.what_changed)}
             </p>
+          ) : tab === "story" ? (
+            <div className="story-layout">
+              <div className="story-hero">
+                <p className="eyebrow" style={{ marginBottom: "0.5rem" }}>
+                  What changed
+                </p>
+                <p>{String(result.what_changed)}</p>
+              </div>
+
+              {result.metric || result.date_range || result.prior_period ? (
+                <dl className="meta-list">
+                  {result.metric ? (
+                    <div>
+                      <dt>Metric</dt>
+                      <dd>
+                        <code>{String(result.metric)}</code>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {result.date_range &&
+                  typeof result.date_range === "object" ? (
+                    <div>
+                      <dt>Current period</dt>
+                      <dd>
+                        {String(
+                          (result.date_range as { start?: string }).start ?? ""
+                        )}
+                        {" → "}
+                        {String(
+                          (result.date_range as { end?: string }).end ?? ""
+                        )}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {result.prior_period &&
+                  typeof result.prior_period === "object" ? (
+                    <div>
+                      <dt>Prior period</dt>
+                      <dd>
+                        {String(
+                          (result.prior_period as { start?: string }).start
+                        )}
+                        {" → "}
+                        {String(
+                          (result.prior_period as { end?: string }).end
+                        )}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              ) : null}
+
+              <div className="story-columns">
+                <div className="story-col">
+                  <h3>Facts</h3>
+                  {Array.isArray(result.facts) && result.facts.length > 0 ? (
+                    <ul className="summary-list">
+                      {result.facts.map((fact, idx) => {
+                        const f = fact as {
+                          text?: string;
+                          claim?: { label?: string; metric_code?: string };
+                        };
+                        return (
+                          <li key={idx}>
+                            {f.text}
+                            {f.claim ? (
+                              <span className="muted small">
+                                {" "}
+                                · linked:{" "}
+                                {f.claim.label ?? f.claim.metric_code}
+                              </span>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="muted small">No facts retrieved.</p>
+                  )}
+                </div>
+                <div className="story-col hypotheses">
+                  <h3>Hypotheses (not certified)</h3>
+                  {Array.isArray(result.hypotheses) &&
+                  result.hypotheses.length > 0 ? (
+                    <ul className="summary-list">
+                      {result.hypotheses.map((h, idx) => {
+                        const item = h as { text?: string };
+                        return <li key={idx}>{item.text}</li>;
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="muted small">No hypotheses.</p>
+                  )}
+                </div>
+              </div>
+
+              {Array.isArray(result.dimensions) &&
+              result.dimensions.length > 0 ? (
+                <>
+                  <h3 className="ai-sub">Dimensions that may explain it</h3>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Dimension</th>
+                          <th>Prior</th>
+                          <th>Current</th>
+                          <th>Δ</th>
+                          <th>Claim link</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {result.dimensions.map((d, idx) => {
+                          const row = d as {
+                            dimension_key?: string;
+                            prior_value?: number;
+                            current_value?: number;
+                            delta?: number;
+                            claim?: { label?: string };
+                          };
+                          return (
+                            <tr key={idx}>
+                              <td>{row.dimension_key}</td>
+                              <td>{row.prior_value}</td>
+                              <td>{row.current_value}</td>
+                              <td>{row.delta}</td>
+                              <td className="muted small">
+                                {row.claim?.label ?? "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : null}
+
+              {Array.isArray(result.investigate_next) &&
+              result.investigate_next.length > 0 ? (
+                <>
+                  <h3 className="ai-sub">Investigate next</h3>
+                  <ol className="investigate-list">
+                    {result.investigate_next.map((item, idx) => (
+                      <li key={idx}>{String(item)}</li>
+                    ))}
+                  </ol>
+                </>
+              ) : null}
+            </div>
           ) : (
             <>
               {tab === "ask" && (
@@ -212,12 +361,6 @@ export default function InsightsPage() {
               )}
               {tab === "weekly" && (
                 <p className="ai-lead">{String(result.summary)}</p>
-              )}
-              {tab === "story" && (
-                <>
-                  <h3 className="ai-sub">What changed</h3>
-                  <p>{String(result.what_changed)}</p>
-                </>
               )}
 
               {result.metric || result.date_range ? (
@@ -314,62 +457,6 @@ export default function InsightsPage() {
                       return <li key={idx}>{item.text}</li>;
                     })}
                   </ul>
-                </>
-              ) : null}
-
-              {tab === "story" &&
-              Array.isArray(result.dimensions) &&
-              result.dimensions.length > 0 ? (
-                <>
-                  <h3 className="ai-sub">Dimensions that may explain it</h3>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Dimension</th>
-                          <th>Prior</th>
-                          <th>Current</th>
-                          <th>Δ</th>
-                          <th>Claim link</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {result.dimensions.map((d, idx) => {
-                          const row = d as {
-                            dimension_key?: string;
-                            prior_value?: number;
-                            current_value?: number;
-                            delta?: number;
-                            claim?: { label?: string };
-                          };
-                          return (
-                            <tr key={idx}>
-                              <td>{row.dimension_key}</td>
-                              <td>{row.prior_value}</td>
-                              <td>{row.current_value}</td>
-                              <td>{row.delta}</td>
-                              <td className="muted small">
-                                {row.claim?.label ?? "—"}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : null}
-
-              {tab === "story" &&
-              Array.isArray(result.investigate_next) &&
-              result.investigate_next.length > 0 ? (
-                <>
-                  <h3 className="ai-sub">Investigate next</h3>
-                  <ol className="summary-list">
-                    {result.investigate_next.map((item, idx) => (
-                      <li key={idx}>{String(item)}</li>
-                    ))}
-                  </ol>
                 </>
               ) : null}
             </>

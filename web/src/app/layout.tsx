@@ -4,7 +4,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Business Insights",
-  description: "Small-business reporting MVP — executive KPIs and CSV import",
+  description:
+    "Trustworthy small-business KPIs, charts, and Metric Story — deterministic metrics, explainable AI",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
