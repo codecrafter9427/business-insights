@@ -8,7 +8,19 @@ from pydantic import BaseModel, Field
 class HealthResponse(BaseModel):
     status: str = "ok"
     service: str = "business-insights"
-    version: str = "0.6.0-m6"
+    version: str = "0.7.0-m7"
+
+
+class ReadyResponse(BaseModel):
+    """Readiness probe — DB connectivity (and connector vault when enabled)."""
+
+    status: str
+    service: str = "business-insights"
+    version: str = "0.7.0-m7"
+    database: str
+    connectors_enabled: bool = False
+    connector_vault: str = "n/a"
+    detail: str | None = None
 
 
 class ComingSoonResponse(BaseModel):

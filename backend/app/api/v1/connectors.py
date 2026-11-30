@@ -43,7 +43,12 @@ from app.services.connectors.registry import (
     product_display_name,
 )
 from app.services.connectors.sync import run_health_probe, run_sync
-from app.services.credential_vault import encrypt_secret, token_hint
+from app.services.credential_vault import (
+    ConnectorCredentialsKeyError,
+    assert_connectors_vault_ready,
+    encrypt_secret,
+    token_hint,
+)
 
 router = APIRouter()
 
@@ -57,6 +62,10 @@ def _require_connectors_enabled() -> None:
             "connectors_disabled",
             "Connectors are disabled. Set CONNECTORS_ENABLED=true to use them.",
         )
+    try:
+        assert_connectors_vault_ready()
+    except ConnectorCredentialsKeyError as exc:
+        raise AppError(503, exc.code, exc.message) from exc
 
 
 def _audit(

@@ -13,6 +13,8 @@ from app.core.config import get_settings
 INSIGHTS_CONNECTOR_PREFIX = "/api/v1/connectors/insights/v1"
 ACCEPT_HEADER = "application/vnd.portfolio.insights-connector.v1+json"
 
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
 
 class ConnectorHttpError(Exception):
     def __init__(
@@ -42,28 +44,50 @@ def normalize_base_url(base_url: str) -> str:
     return base_url.strip().rstrip("/")
 
 
+def _is_loopback(netloc: str) -> bool:
+    host = netloc.split("@")[-1]
+    if host.startswith("["):
+        # IPv6 literal with optional port: [::1]:8000
+        host = host.split("]")[0] + "]"
+        return host.lower() in _LOOPBACK_HOSTS or host.lower() == "[::1]"
+    host_only = host.split(":")[0].lower()
+    return host_only in _LOOPBACK_HOSTS
+
+
 def assert_base_url_allowed(base_url: str) -> str:
     settings = get_settings()
     normalized = normalize_base_url(base_url)
     allowlist = settings.connector_allowlist
     if normalized not in allowlist:
+        details: dict[str, Any] | None = None
+        if not settings.connector_strict_errors:
+            details = {"allowlist": allowlist}
         raise ConnectorHttpError(
             "base_url_not_allowed",
-            f"Base URL not in allowlist: {normalized}",
-            details={"allowlist": allowlist},
+            "Base URL not in CONNECTOR_BASE_URL_ALLOWLIST",
+            details=details,
         )
     parsed = urlparse(normalized)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ConnectorHttpError("invalid_base_url", "Invalid connector base URL")
     if parsed.username or parsed.password:
         raise ConnectorHttpError("invalid_base_url", "Credentials in URL are not allowed")
+    if (
+        settings.connector_require_https_non_localhost
+        and not _is_loopback(parsed.netloc)
+        and parsed.scheme != "https"
+    ):
+        raise ConnectorHttpError(
+            "https_required",
+            "Non-localhost connector base URLs must use https://",
+        )
     return normalized
 
 
 def _headers(token: str | None, external_org_hint: str | None) -> dict[str, str]:
     headers = {
         "Accept": ACCEPT_HEADER,
-        "User-Agent": "business-insights-connectors/0.6.0-m6",
+        "User-Agent": "business-insights-connectors/0.7.0-m7",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -98,13 +122,13 @@ def get_json(
             raise ConnectorHttpError(
                 "unavailable",
                 f"Timed out calling {rel}",
-                details={"url": url},
+                details={"path": rel},
             ) from exc
         except httpx.HTTPError as exc:
             raise ConnectorHttpError(
                 "unavailable",
                 f"Sibling unavailable for {rel}: {exc.__class__.__name__}",
-                details={"url": url},
+                details={"path": rel},
             ) from exc
 
         body: dict[str, Any] | None = None
@@ -120,7 +144,7 @@ def get_json(
                 "http_error",
                 f"Sibling returned HTTP {response.status_code} for {rel}",
                 status_code=response.status_code,
-                details=body,
+                details={"path": rel, "status": response.status_code},
             )
 
         partial = bool(body.get("partial")) if body else False

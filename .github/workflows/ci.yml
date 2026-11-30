@@ -7,7 +7,7 @@ on:
   pull_request:
 
 jobs:
-  backend:
+  backend-connectors-off:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,10 +20,8 @@ jobs:
         run: |
           if [ -f backend/requirements.txt ]; then
             echo "backend=backend" >> "$GITHUB_OUTPUT"
-            echo "web=web" >> "$GITHUB_OUTPUT"
           elif [ -f products/business-insights/backend/requirements.txt ]; then
             echo "backend=products/business-insights/backend" >> "$GITHUB_OUTPUT"
-            echo "web=products/business-insights/web" >> "$GITHUB_OUTPUT"
           else
             echo "Cannot locate business-insights backend" >&2
             exit 1
@@ -33,11 +31,44 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Pytest
+      - name: Pytest (connectors off)
         working-directory: ${{ steps.paths.outputs.backend }}
         env:
           CONNECTORS_ENABLED: "false"
-          CONNECTOR_CREDENTIALS_KEY: "ci-test-connector-key"
+          CONNECTOR_CREDENTIALS_KEY: "ci-business-insights-connector-vault-key-m7"
+        run: pytest -q
+
+  backend-connectors-on:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve backend path
+        id: paths
+        shell: bash
+        run: |
+          if [ -f backend/requirements.txt ]; then
+            echo "backend=backend" >> "$GITHUB_OUTPUT"
+          elif [ -f products/business-insights/backend/requirements.txt ]; then
+            echo "backend=products/business-insights/backend" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cannot locate business-insights backend" >&2
+            exit 1
+          fi
+      - name: Install dependencies
+        working-directory: ${{ steps.paths.outputs.backend }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Pytest (connectors on + strong vault key)
+        working-directory: ${{ steps.paths.outputs.backend }}
+        env:
+          CONNECTORS_ENABLED: "true"
+          CONNECTOR_CREDENTIALS_KEY: "ci-business-insights-connector-vault-key-m7"
+          CONNECTOR_STRICT_ERRORS: "true"
+          CONNECTOR_REQUIRE_HTTPS_NON_LOCALHOST: "true"
         run: pytest -q
 
   web:
@@ -66,3 +97,32 @@ jobs:
       - name: Typecheck
         working-directory: ${{ steps.paths.outputs.web }}
         run: npx tsc --noEmit
+      - name: Lint
+        working-directory: ${{ steps.paths.outputs.web }}
+        run: npm run lint
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve mobile path
+        id: paths
+        shell: bash
+        run: |
+          if [ -f mobile/settings.gradle.kts ]; then
+            echo "mobile=mobile" >> "$GITHUB_OUTPUT"
+          elif [ -f products/business-insights/mobile/settings.gradle.kts ]; then
+            echo "mobile=products/business-insights/mobile" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cannot locate business-insights mobile" >&2
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Assemble Android debug
+        working-directory: ${{ steps.paths.outputs.mobile }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:assembleDebug --no-daemon

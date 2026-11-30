@@ -78,4 +78,6 @@ data class MetricPeriodRef(
     val metricCode: String,
     val start: String,
     val end: String,
+    /** Display unit for breakdown values (from KPI/Ask — not invented). */
+    val unit: String = "currency",
 )

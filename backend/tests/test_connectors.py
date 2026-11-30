@@ -26,16 +26,24 @@ from app.services.credential_vault import decrypt_secret
 from tests.conftest import ORG_A, ORG_B, auth_header
 
 
+# Strong vault key for connector-on tests (not a documented placeholder).
+_TEST_VAULT_KEY = "test-insights-connector-vault-key-m7-safe"
+
+
 @pytest.fixture()
 def enable_connectors(monkeypatch: pytest.MonkeyPatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "connectors_enabled", True)
     monkeypatch.setattr(settings, "connector_prefer_synced", True)
+    monkeypatch.setattr(settings, "connector_credentials_key", _TEST_VAULT_KEY)
+    monkeypatch.setattr(settings, "connector_strict_errors", True)
+    monkeypatch.setattr(settings, "connector_require_https_non_localhost", True)
     monkeypatch.setattr(
         settings,
         "connector_base_url_allowlist",
         "http://localhost:8000,http://localhost:8001,http://localhost:8002,"
-        "http://localhost:8003,http://localhost:8004",
+        "http://localhost:8003,http://localhost:8004,"
+        "https://sibling.example.com:8443,http://sibling.example.com:8080",
     )
     yield settings
 
@@ -370,7 +378,64 @@ def test_reject_non_allowlisted_base_url(
         },
     )
     assert res.status_code == 400
-    assert res.json()["error"]["code"] == "base_url_not_allowed"
+    body = res.json()
+    assert body["error"]["code"] == "base_url_not_allowed"
+    # Strict errors: do not leak full allowlist
+    assert "allowlist" not in (body["error"].get("details") or {})
+    assert "localhost:8000" not in res.text
+
+
+def test_reject_http_non_localhost_when_https_required(
+    client: TestClient,
+    enable_connectors,
+) -> None:
+    headers = auth_header(client)
+    res = client.post(
+        "/api/v1/connectors",
+        headers=headers,
+        json={
+            "product_key": "inventory_ai",
+            "base_url": "http://sibling.example.com:8080",
+        },
+    )
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "https_required"
+
+
+def test_fail_closed_weak_credentials_key(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "connectors_enabled", True)
+    monkeypatch.setattr(
+        settings, "connector_credentials_key", "insights-connector-dev-key-change-me"
+    )
+    headers = auth_header(client)
+    res = client.post(
+        "/api/v1/connectors",
+        headers=headers,
+        json={"product_key": "inventory_ai", "base_url": "http://localhost:8000"},
+    )
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "connector_credentials_key_insecure"
+
+
+def test_fail_closed_short_credentials_key(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "connectors_enabled", True)
+    monkeypatch.setattr(settings, "connector_credentials_key", "too-short-key")
+    headers = auth_header(client)
+    res = client.post(
+        "/api/v1/connectors",
+        headers=headers,
+        json={"product_key": "sales_crm", "base_url": "http://localhost:8002"},
+    )
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "connector_credentials_key_too_short"
 
 
 def test_secret_never_in_list_response(
@@ -391,7 +456,10 @@ def test_secret_never_in_list_response(
     assert item.get("api_token") is None
 
 
-def test_mutations_blocked_when_disabled(client: TestClient) -> None:
+def test_mutations_blocked_when_disabled(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "connectors_enabled", False)
     headers = auth_header(client)
     res = client.post(
         "/api/v1/connectors",
@@ -426,10 +494,123 @@ def test_disconnect_clears_credential(
     assert cred is None
 
 
-def test_health_version_m6() -> None:
+def test_health_version_m7() -> None:
     from app.main import app
 
     with TestClient(app) as c:
         res = c.get("/health")
         assert res.status_code == 200
-        assert res.json()["version"] == "0.6.0-m6"
+        assert res.json()["version"] == "0.7.0-m7"
+
+
+def test_kpi_prefers_synced_connector_rows(
+    client: TestClient,
+    db_session,
+    enable_connectors,
+    patch_http,
+) -> None:
+    """After mock sync, KPI value + caveats cite connector source_product."""
+    from datetime import date
+    from decimal import Decimal
+
+    from app.services.kpi_engine import compute_kpi
+    from app.services.seed_math import month_end
+    from tests.conftest import ORG_A
+
+    patch_http["transport"] = _mock_transport(
+        summary={
+            "inventory_value": 12345.67,
+            "sku_count": 9,
+            "period": {"end": "2026-10-31"},
+        }
+    )
+    conn = _create_connected(client)
+    headers = auth_header(client)
+    sync = client.post(f"/api/v1/connectors/{conn['id']}/sync", headers=headers)
+    assert sync.status_code == 200, sync.text
+    assert sync.json()["status"] in {"succeeded", "partial"}
+
+    start = date(2026, 10, 1)
+    end = month_end(start)
+    result = compute_kpi(db_session, ORG_A, "inventory_value", start, end)
+    assert result is not None
+    assert result.value == Decimal("12345.67")
+    assert result.caveats is not None
+    assert "Source: inventory_ai" in result.caveats
+    assert "last_synced_at=" in result.caveats
+
+    api = client.get(
+        "/api/v1/metrics",
+        headers=headers,
+        params={
+            "codes": "inventory_value",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+        },
+    )
+    assert api.status_code == 200, api.text
+    items = api.json()["items"]
+    assert len(items) == 1
+    assert float(items[0]["value"]) == 12345.67
+    assert "inventory_ai" in (items[0].get("caveats") or "")
+
+
+def test_kpi_falls_back_to_seed_when_sync_failed(
+    client: TestClient,
+    db_session,
+    enable_connectors,
+    patch_http,
+) -> None:
+    """Failed sync must not invent figures — seed/CSV KPIs still compute."""
+    from decimal import Decimal
+
+    from app.services.kpi_engine import compute_kpi
+    from app.services.seed_math import (
+        SEED_MONTHS,
+        expected_kpis_for_month_index,
+        month_end,
+    )
+    from tests.conftest import ORG_A
+
+    patch_http["transport"] = _mock_transport(fail_connect=True)
+    conn = _create_connected(client)
+    headers = auth_header(client)
+    sync = client.post(f"/api/v1/connectors/{conn['id']}/sync", headers=headers)
+    assert sync.status_code == 200
+    assert sync.json()["status"] == "failed"
+
+    # No connector dataset rows → engine falls back to seed Inventory Valuation
+    period = SEED_MONTHS[-1]
+    expected = expected_kpis_for_month_index(len(SEED_MONTHS) - 1)["inventory_value"]
+    result = compute_kpi(
+        db_session, ORG_A, "inventory_value", period, month_end(period)
+    )
+    assert result is not None
+    assert result.value == expected
+    assert "Source: inventory_ai" not in (result.caveats or "")
+
+
+def test_kpi_falls_back_to_seed_when_connector_dataset_empty(
+    client: TestClient,
+    db_session,
+    enable_connectors,
+    patch_http,
+) -> None:
+    """Connectors on + prefer synced, but no sync yet → seed values."""
+    from app.services.kpi_engine import compute_kpi
+    from app.services.seed_math import (
+        SEED_MONTHS,
+        expected_kpis_for_month_index,
+        month_end,
+    )
+    from tests.conftest import ORG_A
+
+    # Enable flag only — never sync
+    patch_http["transport"] = _mock_transport()
+    period = SEED_MONTHS[-1]
+    expected = expected_kpis_for_month_index(len(SEED_MONTHS) - 1)["inventory_value"]
+    result = compute_kpi(
+        db_session, ORG_A, "inventory_value", period, month_end(period)
+    )
+    assert result is not None
+    assert result.value == expected

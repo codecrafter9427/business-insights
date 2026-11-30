@@ -35,15 +35,23 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
 
-    # M6 connectors (default off — seed/CSV demos unchanged)
+    # M6/M7 connectors (default off — seed/CSV demos unchanged)
     connectors_enabled: bool = False
+    # Placeholder only — when CONNECTORS_ENABLED=true, must be replaced (≥24 chars,
+    # not a documented default). Fail-closed at startup and on encrypt.
     connector_credentials_key: str = "insights-connector-dev-key-change-me"
     connector_http_timeout_seconds: float = 5.0
     connector_base_url_allowlist: str = (
         "http://localhost:8000,http://localhost:8001,"
         "http://localhost:8002,http://localhost:8003,http://localhost:8004"
     )
+    # When true, client errors omit the full allowlist (SSRF hygiene).
+    connector_strict_errors: bool = True
+    # Prefer https:// for non-loopback base URLs when true.
+    connector_require_https_non_localhost: bool = True
     connector_prefer_synced: bool = True
+    # Soft retention guidance for ConnectorSyncRun rows (days); ops note only.
+    connector_sync_run_retention_days: int = 90
     inventory_connector_base_url: str = "http://localhost:8000"
     sales_crm_connector_base_url: str = "http://localhost:8002"
     field_service_connector_base_url: str = "http://localhost:8003"

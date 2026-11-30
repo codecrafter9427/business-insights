@@ -107,6 +107,27 @@ def load_dataset_rows(
     When a preferred connector dataset has no rows in-range, falls back to the
     seed/CSV dataset name so demos never invent figures.
     """
+    rows, _used = load_dataset_rows_with_source(
+        db,
+        organization_id,
+        dataset_name,
+        start,
+        end,
+        fallback_name=fallback_name,
+    )
+    return rows
+
+
+def load_dataset_rows_with_source(
+    db: Session,
+    organization_id: uuid.UUID,
+    dataset_name: str,
+    start: date,
+    end: date,
+    *,
+    fallback_name: str | None = None,
+) -> tuple[list[DatasetRow], str]:
+    """Like load_dataset_rows but also returns the dataset name that supplied rows."""
 
     def _rows_for(name: str) -> list[DatasetRow]:
         dataset = db.scalar(
@@ -133,10 +154,11 @@ def load_dataset_rows(
 
     rows = _rows_for(dataset_name)
     if rows:
-        return rows
+        return rows, dataset_name
     if fallback_name and fallback_name != dataset_name:
-        return _rows_for(fallback_name)
-    return []
+        fallback_rows = _rows_for(fallback_name)
+        return fallback_rows, fallback_name
+    return [], dataset_name
 
 
 # Back-compat alias for internal callers
@@ -197,7 +219,7 @@ def compute_kpi(
 
     seed_name = METRIC_SOURCES[code]["dataset"]
     preferred = resolve_dataset_name(code, seed_name)
-    rows = _load_rows(
+    rows, used_name = load_dataset_rows_with_source(
         db,
         organization_id,
         preferred,
@@ -207,8 +229,11 @@ def compute_kpi(
     )
     value, row_count = compute_metric_value(rows, code)
     caveats = definition.caveats
-    if preferred != seed_name and rows and any(
-        (r.dimensions or {}).get("source_product") for r in rows
+    if (
+        used_name == preferred
+        and preferred != seed_name
+        and rows
+        and any((r.dimensions or {}).get("source_product") for r in rows)
     ):
         source_product = next(
             (
@@ -275,10 +300,9 @@ def drill_rows(
     meta = METRIC_SOURCES[code]
     seed_name = meta["dataset"]
     preferred = resolve_dataset_name(code, seed_name)
-    rows = _load_rows(
+    rows, used_name = load_dataset_rows_with_source(
         db, organization_id, preferred, start, end, fallback_name=seed_name
     )
-    used_name = preferred if rows else seed_name
     if meta["mode"] == "last_sum" and rows:
         last_period = max(r.period_date for r in rows)
         rows = [r for r in rows if r.period_date == last_period]

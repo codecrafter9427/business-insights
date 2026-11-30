@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any
@@ -28,6 +29,27 @@ from app.services.connectors.client import (
 )
 from app.services.connectors.registry import PRODUCT_CATALOG
 from app.services.credential_vault import decrypt_secret
+
+logger = logging.getLogger("business_insights.connectors")
+
+
+def _log_sync_outcome(
+    connection: ConnectorConnection,
+    run: ConnectorSyncRun,
+) -> None:
+    """Structured sync log — never includes tokens or ciphertext."""
+    logger.info(
+        "connector_sync outcome=%s product=%s connection_id=%s org_id=%s "
+        "rows_written=%s partial=%s missing_codes=%s error=%s",
+        run.status,
+        connection.product_key,
+        str(connection.id),
+        str(connection.organization_id),
+        run.rows_written,
+        run.partial,
+        list(run.missing_codes or []),
+        (run.error_message or "")[:200] or None,
+    )
 
 
 def _utcnow() -> datetime:
@@ -318,6 +340,7 @@ def run_sync(
         caps["last_sync"] = run.summary
         connection.capabilities = caps
         db.flush()
+        _log_sync_outcome(connection, run)
         return run
 
     except ConnectorHttpError as exc:
@@ -332,4 +355,5 @@ def run_sync(
         connection.status = ConnectorStatus.ERROR.value
         connection.last_error = exc.message
         db.flush()
+        _log_sync_outcome(connection, run)
         return run
